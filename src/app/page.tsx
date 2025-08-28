@@ -33,6 +33,10 @@ import {
   Truck,
   Wind,
   X,
+  Zap,
+  ShieldCheck,
+  MapIcon,
+  Car
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
@@ -231,7 +235,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
     center: mapCenter,
     zoom: 12,
     gestureHandling: "greedy",
-    disableDefaultUI: false,
+    disableDefaultUI: true,
     styles: [
         { elementType: "geometry", stylers: [{ color: "#242f3e" }] },
         { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] },
@@ -609,6 +613,31 @@ const FleetForm = ({ isPending, city, setCity, vehicles, setVehicles, demands, s
     )
 }
 
+const FeatureCard = ({ icon, title, description }) => (
+    <div className="bg-white/10 backdrop-blur-lg p-6 rounded-xl border border-white/20 text-center flex flex-col items-center">
+        <div className="bg-primary/20 text-primary p-3 rounded-full mb-4">
+            {icon}
+        </div>
+        <h3 className="text-xl font-bold mb-2">{title}</h3>
+        <p className="text-white/70">{description}</p>
+    </div>
+);
+
+const ModeCard = ({ icon, title, description, onClick }) => (
+    <motion.div
+        whileHover={{ y: -5, scale: 1.02 }}
+        className="bg-white/10 backdrop-blur-lg p-8 rounded-xl border border-white/20 text-center flex flex-col items-center cursor-pointer"
+        onClick={onClick}
+    >
+        <div className="bg-primary/20 text-primary p-4 rounded-full mb-6">
+            {icon}
+        </div>
+        <h3 className="text-2xl font-bold mb-3">{title}</h3>
+        <p className="text-white/70 flex-grow">{description}</p>
+        <Button variant="ghost" className="mt-6 w-full">Select Mode &rarr;</Button>
+    </motion.div>
+);
+
 
 // ############################
 // ######## MAIN PAGE #########
@@ -618,7 +647,7 @@ export default function Home() {
   const [result, formAction, isPending] = useActionState(runOptimization, initialState);
   const { toast } = useToast();
   
-  const [showApp, setShowApp] = useState(false);
+  const [appState, setAppState] = useState('landing'); // 'landing', 'selecting_mode', 'running_app'
 
   // Form state needs to be managed here to be passed to both FleetForm and MapView
   const [city, setCity] = useState({ name: 'Chennai', center: CITIES['Chennai']});
@@ -636,22 +665,115 @@ export default function Home() {
     }
   }, [result?.error, toast]);
   
-  if (!showApp) {
+  const handleScrollTo = (id) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  if (appState === 'landing') {
       return (
-         <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden animated-gradient">
-            <div className="absolute inset-0 z-0 bg-black/30 backdrop-blur-sm"></div>
-            <div className="relative z-10 flex flex-col items-center justify-center text-center text-white">
-                <h1 className="text-8xl font-bold tracking-tighter text-white" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
-                <p className="mt-4 text-2xl font-light text-white" style={{fontFamily: "'Inter', sans-serif"}}>They just fly</p>
-                <Button onClick={() => setShowApp(true)} size="lg" className="mt-12">Get Started</Button>
+        <div className="bg-background text-white">
+            {/* Header */}
+            <header className="fixed top-0 z-50 w-full bg-background/50 backdrop-blur-sm">
+                <div className="container flex h-16 max-w-6xl items-center px-4 mx-auto">
+                    <div className="flex items-center gap-2">
+                        <Bot className="h-8 w-8 text-primary" />
+                        <h1 className="text-2xl font-bold">Fle-w</h1>
+                    </div>
+                    <div className="flex flex-1 items-center justify-end space-x-6 text-sm">
+                        <a href="#about" onClick={(e) => { e.preventDefault(); handleScrollTo('about'); }} className="transition-colors hover:text-primary">About</a>
+                        <a href="#features" onClick={(e) => { e.preventDefault(); handleScrollTo('features'); }} className="transition-colors hover:text-primary">Features</a>
+                        <Button onClick={() => setAppState('selecting_mode')}>Get Started</Button>
+                    </div>
+                </div>
+            </header>
+            
+            {/* Hero Section */}
+            <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden animated-gradient">
+                <div className="absolute inset-0 z-0 bg-black/30"></div>
+                <div className="relative z-10 flex flex-col items-center justify-center text-center text-white px-4">
+                    <h1 className="text-5xl md:text-8xl font-bold tracking-tighter" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
+                    <p className="mt-4 text-xl md:text-2xl font-light max-w-2xl" style={{fontFamily: "'Inter', sans-serif"}}>Revolutionizing Fleet Operations—Seamless, Smart, Real-Time.</p>
+                    <Button onClick={() => setAppState('selecting_mode')} size="lg" className="mt-12">Get Started</Button>
+                </div>
             </div>
+
+            {/* About Section */}
+            <section id="about" className="py-20 lg:py-32 bg-background">
+                <div className="container max-w-4xl mx-auto text-center px-4">
+                    <h2 className="text-3xl lg:text-4xl font-bold mb-6">What is Fle-w?</h2>
+                    <p className="text-lg text-white/70 leading-relaxed">
+                        Fle-w is an intelligent fleet management platform designed to bring cutting-edge AI and real-time data to logistics and transportation. Whether you're running a last-mile delivery service, a ride-hailing company, or managing public sector vehicles, Fle-w provides the tools to optimize routes, assign resources intelligently, and simulate complex scenarios with ease. Our goal is to minimize costs, reduce travel time, and provide clear, actionable insights for any fleet operation.
+                    </p>
+                </div>
+            </section>
+
+            {/* Features Section */}
+            <section id="features" className="py-20 lg:py-32 bg-muted/20">
+                <div className="container max-w-6xl mx-auto px-4">
+                    <h2 className="text-3xl lg:text-4xl font-bold text-center mb-12">Why Choose Fle-w?</h2>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                       <FeatureCard
+                            icon={<Zap size={24} />}
+                            title="AI-Powered Optimization"
+                            description="Leverage a sophisticated greedy algorithm and GenAI to find the most efficient vehicle-to-demand assignments, saving you time and fuel."
+                        />
+                        <FeatureCard
+                            icon={<MapIcon size={24} />}
+                            title="Real-Time Simulation"
+                            description="Visualize your entire dispatch plan on an interactive map. Watch animated vehicles travel their optimized routes and toggle simulations for traffic and weather."
+                        />
+                        <FeatureCard
+                            icon={<Sparkles size={24} />}
+                            title="Multi-Mode Flexibility"
+                            description="Tailor the simulation to your specific industry, from e-commerce delivery to ride-sharing, ensuring the logic fits your operational needs."
+                        />
+                    </div>
+                </div>
+            </section>
+        </div>
+      )
+  }
+
+  if (appState === 'selecting_mode') {
+      return (
+        <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden animated-gradient p-4">
+             <div className="absolute inset-0 z-0 bg-black/50"></div>
+             <div className="relative z-10 w-full max-w-5xl mx-auto text-white">
+                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
+                    <h1 className="text-4xl md:text-5xl font-bold text-center mb-4">Choose Your Fleet Mode</h1>
+                    <p className="text-xl text-white/70 text-center mb-12">Select the operational scenario that best fits your needs.</p>
+                </motion.div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                     <ModeCard
+                        icon={<Package size={32} />}
+                        title="Last-Mile Delivery"
+                        description="Optimize routes for delivering packages from a depot to multiple customer addresses (e.g., Amazon, e-commerce)."
+                        onClick={() => setAppState('running_app')}
+                    />
+                    <ModeCard
+                        icon={<Car size={32} />}
+                        title="Ride Hailing"
+                        description="Assign the nearest available drivers to pick up passengers and transport them to their destinations (e.g., Uber, Lyft)."
+                        onClick={() => setAppState('running_app')}
+                    />
+                    <ModeCard
+                        icon={<ShieldCheck size={32} />}
+                        title="Governance"
+                        description="Manage and dispatch public sector vehicles for services like waste management, emergency response, or infrastructure maintenance."
+                        onClick={() => setAppState('running_app')}
+                    />
+                </div>
+                <div className="text-center mt-12">
+                   <Button variant="link" onClick={() => setAppState('landing')}>&larr; Back to Home</Button>
+                </div>
+             </div>
         </div>
       )
   }
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background">
-      <Header />
+      <Header onBack={() => setAppState('selecting_mode')} />
       <main className="flex-grow flex pt-16 h-[calc(100vh-4rem)]">
         <form action={formAction} className="w-full md:w-1/3 xl:w-1/4 p-4 h-full">
            <FleetForm 
@@ -683,7 +805,3 @@ export default function Home() {
     </div>
   );
 }
-
-    
-
-    
