@@ -152,37 +152,62 @@ export async function runOptimization(
       vehicleAssignments[vehicle.id] = [];
     }
     
-    // Simple greedy: one demand per vehicle
-    for (const demand of demands) {
+    // Simple greedy: one demand per vehicle for unassigned vehicles first.
+    let unassignedVehicles = vehicles.filter(v => vehicleAssignments[v.id].length === 0);
+    const availableDemands = [...demands];
+
+    while(unassignedVehicles.length > 0 && availableDemands.length > 0) {
+        let bestPair: { vehicle: Vehicle; demand: Demand; distance: number; } | null = null;
+
+        for(const vehicle of unassignedVehicles) {
+            for(const demand of availableDemands) {
+                if (assignedDemands.has(demand.id)) continue;
+
+                const distance = getDistance(vehicle.position, demand.position);
+                if (!bestPair || distance < bestPair.distance) {
+                    bestPair = { vehicle, demand, distance };
+                }
+            }
+        }
+
+        if (bestPair) {
+            const { vehicle, demand } = bestPair;
+            vehicleAssignments[vehicle.id].push(demand);
+            assignedDemands.add(demand.id);
+            unassignedVehicles = unassignedVehicles.filter(v => v.id !== vehicle.id);
+            const demandIndex = availableDemands.findIndex(d => d.id === demand.id);
+            if(demandIndex > -1) {
+                availableDemands.splice(demandIndex, 1);
+            }
+        } else {
+            // No more pairings possible
+            break;
+        }
+    }
+
+    // Assign remaining demands to the closest vehicle (that can take more)
+    for (const demand of availableDemands) {
+        if(assignedDemands.has(demand.id)) continue;
+        
         let bestVehicle: Vehicle | null = null;
         let bestDistance = Infinity;
-        let vehicleForAssignment: Vehicle | null = null;
-
-        // Find an unassigned vehicle first
+        
         for (const vehicle of vehicles) {
-            if (!vehicleAssignments[vehicle.id].length) {
-                const distance = getDistance(vehicle.position, demand.position);
+            // Simple capacity check
+            if (vehicleAssignments[vehicle.id].length < vehicle.parcels) {
+                const lastDemand = vehicleAssignments[vehicle.id][vehicleAssignments[vehicle.id].length-1];
+                const lastPosition = lastDemand ? lastDemand.position : vehicle.position;
+                const distance = getDistance(lastPosition, demand.position);
+
                 if (distance < bestDistance) {
                     bestDistance = distance;
-                    vehicleForAssignment = vehicle;
+                    bestVehicle = vehicle;
                 }
             }
         }
 
-        // If all vehicles are assigned, find the closest one that can take more demand (mock capacity)
-        if (!vehicleForAssignment) {
-            for (const vehicle of vehicles) {
-                 const distance = getDistance(vehicle.position, demand.position);
-                 if (distance < bestDistance) {
-                    bestDistance = distance;
-                    vehicleForAssignment = vehicle;
-                }
-            }
-        }
-
-
-        if (vehicleForAssignment) {
-            vehicleAssignments[vehicleForAssignment.id].push(demand);
+        if (bestVehicle) {
+            vehicleAssignments[bestVehicle.id].push(demand);
             assignedDemands.add(demand.id);
         }
     }

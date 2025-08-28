@@ -190,20 +190,22 @@ export function LandingPage() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen">
-      <Header/>
-      <section className="flex-grow flex flex-col items-center justify-center text-center px-4 -mt-16">
-        <h1 className="text-8xl md:text-9xl font-bold font-headline text-primary-foreground">
-          Fle-w
-        </h1>
-        <p className="mt-2 text-lg md:text-xl text-primary-foreground/80">
-          They just fly.
-        </p>
-        <Button size="lg" variant="ghost" className="mt-20 text-primary-foreground/80 animate-bounce" onClick={scrollToSetup}>
-            Choose Fleet Mode
-            <ChevronDown className="ml-2"/>
-        </Button>
-      </section>
+    <>
+      <div className="relative h-screen flex flex-col">
+        <Header/>
+        <section className="flex-grow flex flex-col items-center justify-center text-center px-4">
+          <h1 className="text-8xl md:text-9xl font-bold font-headline text-primary-foreground">
+            Fle-w
+          </h1>
+          <p className="mt-2 text-lg md:text-xl text-primary-foreground/80">
+            They just fly.
+          </p>
+          <Button size="lg" variant="ghost" className="absolute bottom-20 text-primary-foreground/80 animate-bounce" onClick={scrollToSetup}>
+              Choose Fleet Mode
+              <ChevronDown className="ml-2"/>
+          </Button>
+        </section>
+      </div>
 
       <section id="setup-section" className="py-20 bg-background">
         <form action={formAction} className="space-y-8 max-w-4xl mx-auto px-4">
@@ -322,6 +324,6 @@ export function LandingPage() {
             </div>
         </form>
       </section>
-    </div>
+    </>
   );
 }
