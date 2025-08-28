@@ -2,14 +2,21 @@
 'use server';
 
 import { z } from 'zod';
-import type { OptimizationResult, Vehicle, Demand, RouteInfo } from '@/lib/data';
+import type { OptimizationResult, Vehicle, Demand, RouteInfo, OptimizationConfig } from '@/lib/data';
+import { CITIES } from '@/lib/data';
 import { explainRouteAssignments } from '@/ai/flows/explain-route-assignments';
 
 const FormSchema = z.object({
-  region: z.string().min(1, 'Region is required.'),
-  vehicles: z.string().min(1, 'At least one vehicle is required.'),
-  demands: z.string().min(1, 'At least one demand is required.'),
+  fleetMode: z.string(),
+  inputType: z.enum(['csv', 'manual']),
+  city: z.string().optional(),
+  vehicles: z.string(), // Can be CSV data or JSON string of locations
+  demands: z.string(), // Can be CSV data or JSON string of locations
+  rain: z.string().optional(),
+  traffic: z.string().optional(),
+  demandHotspots: z.string().optional(),
 });
+
 
 // Mock Geocoding Data Store
 const geocodeCache = new Map<string, { lat: number; lng: number }>();
@@ -45,11 +52,8 @@ export async function runOptimization(
   formData: FormData
 ): Promise<OptimizationResult> {
   try {
-    const validatedFields = FormSchema.safeParse({
-      region: formData.get('region'),
-      vehicles: formData.get('vehicles'),
-      demands: formData.get('demands'),
-    });
+    const rawData = Object.fromEntries(formData.entries());
+    const validatedFields = FormSchema.safeParse(rawData);
 
     if (!validatedFields.success) {
       return {
@@ -58,37 +62,71 @@ export async function runOptimization(
       };
     }
 
-    const { region, vehicles: vehicleStr, demands: demandStr } = validatedFields.data;
+    const { 
+        fleetMode, 
+        inputType, 
+        city,
+        vehicles: vehicleData, 
+        demands: demandData,
+        rain,
+        traffic
+    } = validatedFields.data;
 
-    // 1. Geocode Region to get map center
-    // In a real app, you'd use a geocoding API here.
-    const mapCenter = { lat: 37.7749, lng: -122.4194 }; // Default to SF
+    const config: OptimizationConfig = {
+        fleetMode,
+        rain: rain === 'on',
+        traffic: traffic === 'on',
+        demandHotspots: rawData.demandHotspots === 'on',
+    }
+
+    // 1. Determine map center
+    const mapCenter = CITIES[city || 'San Francisco'];
     geocodeCache.clear();
-    getMockCoords(region, mapCenter);
 
-    // 2. Parse and geocode vehicles and demands
-    const vehicles: Vehicle[] = vehicleStr
-      .split('\n')
-      .filter((v) => v.trim() !== '')
-      .map((line, i) => ({
-        id: `V${i + 1}`,
-        address: line.trim(),
-        parcels: 0, // Vehicle capacity not implemented in this version
-        position: getMockCoords(line.trim(), mapCenter),
-      }));
+    // 2. Parse vehicles and demands based on input type
+    let vehicles: Vehicle[];
+    let demands: Demand[];
 
-    const demands: Demand[] = demandStr
-      .split('\n')
-      .filter((d) => d.trim() !== '')
-      .map((line, i) => {
-        const match = line.match(/(\d+)\s*parcels?\s*to\s*(.*)/i);
-        return {
-          id: `D${i + 1}`,
-          parcels: match ? parseInt(match[1], 10) : 1,
-          address: match ? match[2].trim() : line.trim(),
-          position: getMockCoords(match ? match[2].trim() : line.trim(), mapCenter),
-        };
-      });
+    if (inputType === 'manual') {
+        vehicles = (JSON.parse(vehicleData) as {lat: number, lng: number}[]).map((pos, i) => ({
+            id: `V${i + 1}`,
+            address: `Manual Location ${i+1}`,
+            parcels: 10, // Default capacity
+            position: pos,
+        }));
+        demands = (JSON.parse(demandData) as {lat: number, lng: number}[]).map((pos, i) => ({
+            id: `D${i + 1}`,
+            address: `Manual Demand ${i+1}`,
+            parcels: 1, // Default parcel count
+            position: pos,
+        }));
+
+    } else { // CSV
+        vehicles = vehicleData
+            .split('\n')
+            .filter((v) => v.trim() !== '')
+            .map((line, i) => ({
+                id: `V${i + 1}`,
+                address: line.trim(),
+                parcels: 10, 
+                position: getMockCoords(line.trim(), mapCenter),
+            }));
+
+        demands = demandData
+            .split('\n')
+            .filter((d) => d.trim() !== '')
+            .map((line, i) => {
+                const match = line.match(/(\d+)\s*parcels?\s*to\s*(.*)/i);
+                const address = match ? match[2].trim() : line.trim();
+                return {
+                    id: `D${i + 1}`,
+                    parcels: match ? parseInt(match[1], 10) : 1,
+                    address,
+                    position: getMockCoords(address, mapCenter),
+                };
+            });
+    }
+
 
     // 3. Run Greedy Optimization Algorithm
     const routes: RouteInfo[] = [];
@@ -99,16 +137,13 @@ export async function runOptimization(
       vehicleAssignments[vehicle.id] = [];
     }
     
-    // For this simple greedy algorithm, we just assign one demand per vehicle
-    // A real algorithm would consider capacity and multi-stop routes
-    for (let i = 0; i < demands.length; i++) {
+    // Simple greedy: one demand per vehicle
+    for (const demand of demands) {
         let bestVehicle: Vehicle | null = null;
         let bestDistance = Infinity;
-        
-        const demand = demands[i];
 
         for (const vehicle of vehicles) {
-            // Check if this vehicle is already assigned
+            // Check if this vehicle is not yet assigned
             if (!vehicleAssignments[vehicle.id].length) {
                 const distance = getDistance(vehicle.position, demand.position);
                 if (distance < bestDistance) {
@@ -124,34 +159,39 @@ export async function runOptimization(
         }
     }
     
+    // 4. Calculate routes and ETAs with environmental factors
+    const MOCK_SPEED_MPS = 10; // meters per second
     for (const vehicle of vehicles) {
         if (vehicleAssignments[vehicle.id].length > 0) {
             const assigned = vehicleAssignments[vehicle.id];
             const routePoints = [vehicle.position, ...assigned.map(d => d.position)];
             let totalDistance = 0;
-            for(let i = 0; i < routePoints.length -1; i++){
+            for(let i = 0; i < routePoints.length - 1; i++){
                 totalDistance += getDistance(routePoints[i], routePoints[i+1]);
             }
-            const MOCK_SPEED_MPS = 10; // meters per second
-            const etaMinutes = Math.round(totalDistance / MOCK_SPEED_MPS / 60);
+
+            let etaMinutes = totalDistance / MOCK_SPEED_MPS / 60;
+            // Apply multipliers for rain and traffic
+            if (config.rain) etaMinutes *= 1.15;
+            if (config.traffic) etaMinutes *= 1.25;
 
             routes.push({
                 vehicleId: vehicle.id,
                 demands: assigned,
                 route: routePoints,
                 distance: totalDistance,
-                eta: etaMinutes,
+                eta: Math.round(etaMinutes),
             });
         }
     }
 
     const idleVehicles = vehicles.filter(v => !vehicleAssignments[v.id] || vehicleAssignments[v.id].length === 0);
 
-    // 4. Generate AI Explanation
+    // 5. Generate AI Explanation
     const assignmentSummary = routes
       .map(
         (r) =>
-          `Vehicle ${r.vehicleId} is assigned to deliver to ${r.demands.map((d) => d.address).join(', ')}. Estimated route time: ${r.eta} minutes.`
+          `Vehicle ${r.vehicleId} is assigned to demand at ${r.demands.map((d) => d.address).join(', ')}. Estimated route time: ${r.eta} minutes.`
       )
       .join('\n');
     const idleSummary = idleVehicles.length > 0 ? `\nIdle vehicles: ${idleVehicles.map((v) => v.id).join(', ')}.` : '';
@@ -167,12 +207,13 @@ export async function runOptimization(
       idleVehicles,
       explanation: aiResult.explanation,
       mapCenter,
+      config,
     };
   } catch (error) {
     console.error(error);
     return {
       ...prevState!,
-      error: 'An unexpected error occurred.',
+      error: 'An unexpected error occurred. Please check your data format.',
     };
   }
 }

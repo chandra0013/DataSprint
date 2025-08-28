@@ -1,7 +1,7 @@
-import { FleetOptimizerPage } from "@/components/fleet-optimizer-page";
+import { LandingPage } from "@/components/landing-page";
 
 export default function Home() {
   return (
-    <FleetOptimizerPage />
+    <LandingPage />
   );
 }
