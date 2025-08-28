@@ -8,25 +8,11 @@ import { explainRouteAssignments } from '@/ai/flows/explain-route-assignments';
 
 const FormSchema = z.object({
   city: z.string(),
-  vehicles: z.string(), // JSON string of locations
-  demands: z.string(), // JSON string of locations
+  vehicles: z.string(), // JSON string of vehicle objects
+  demands: z.string(),  // JSON string of demand objects
+  useTraffic: z.string().transform(v => v === 'true'),
+  useWeather: z.string().transform(v => v === 'true'),
 });
-
-
-// Mock Geocoding Data Store
-const geocodeCache = new Map<string, { lat: number; lng: number }>();
-
-function getMockCoords(key: string, center: { lat: number; lng: number }) {
-  if (geocodeCache.has(key)) {
-    return geocodeCache.get(key)!;
-  }
-  const coords = {
-    lat: center.lat + (Math.random() - 0.5) * 0.1,
-    lng: center.lng + (Math.random() - 0.5) * 0.1,
-  };
-  geocodeCache.set(key, coords);
-  return coords;
-}
 
 // Haversine distance calculation
 function getDistance(pos1: { lat: number; lng: number }, pos2: { lat: number; lng: number }) {
@@ -42,13 +28,17 @@ function getDistance(pos1: { lat: number; lng: number }, pos2: { lat: number; ln
   return R * c; // in metres
 }
 
-async function getDirections(origin: any, destination: any, waypoints: any[] = []) {
+async function getDirections(origin: any, destination: any, waypoints: any[] = [], useTraffic: boolean) {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
       throw new Error('Google Maps API key is missing.');
     }
     const waypointsString = waypoints.map(wp => `${wp.lat},${wp.lng}`).join('|');
-    const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&waypoints=${waypointsString}&key=${apiKey}`;
+    let url = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&waypoints=${waypointsString}&key=${apiKey}`;
+
+    if (useTraffic) {
+        url += `&departure_time=now`; // Add traffic consideration
+    }
 
     const response = await fetch(url);
     const data = await response.json();
@@ -64,6 +54,7 @@ async function getDirections(origin: any, destination: any, waypoints: any[] = [
                 return dist + getDistance(allPoints[i-1], point);
             }, 0),
             duration: 0,
+            duration_in_traffic: 0,
             legs: [],
             summary: "Directions service failed. Using straight line."
         };
@@ -77,10 +68,11 @@ async function getDirections(origin: any, destination: any, waypoints: any[] = [
         path: path.map(p => ({lat: p.lat(), lng: p.lng()})),
         distance: route.legs.reduce((acc: number, leg: any) => acc + leg.distance.value, 0),
         duration: route.legs.reduce((acc: number, leg: any) => acc + leg.duration.value, 0), // in seconds
+        duration_in_traffic: route.legs.reduce((acc: number, leg: any) => acc + (leg.duration_in_traffic?.value || leg.duration.value), 0),
         legs: route.legs.map((leg: any) => ({
           summary: leg.start_address + " to " + leg.end_address,
           distance: leg.distance.text,
-          duration: leg.duration.text
+          duration: leg.duration_in_traffic?.text || leg.duration.text
         })),
         summary: route.summary,
     };
@@ -107,35 +99,36 @@ export async function runOptimization(
         city,
         vehicles: vehicleData, 
         demands: demandData,
+        useTraffic,
+        useWeather,
     } = validatedFields.data;
 
     // 1. Determine map center
     const mapCenter = CITIES[city || 'San Francisco'];
-    geocodeCache.clear();
 
     // 2. Parse vehicles and demands
-    const vehiclePositions = JSON.parse(vehicleData) as {lat: number, lng: number}[];
-    if (vehiclePositions.length === 0) {
+    const vehicleInputs = JSON.parse(vehicleData) as {address: string, position: {lat: number, lng: number}}[];
+    if (vehicleInputs.length === 0) {
         return {
             ...prevState!,
             error: "Please add at least one vehicle to the map.",
         }
     }
-    const vehicles: Vehicle[] = vehiclePositions.map((pos, i) => ({
+    const vehicles: Vehicle[] = vehicleInputs.map((data, i) => ({
         id: `V${i + 1}`,
-        address: `Vehicle Base ${i+1}`,
+        address: data.address,
         parcels: 10, // Default capacity
-        position: pos,
+        position: data.position,
     }));
     
-    const demandPositions = JSON.parse(demandData) as {address: string, parcels: number, position: {lat: number, lng: number}}[];
-    if (demandPositions.length === 0) {
+    const demandInputs = JSON.parse(demandData) as {address: string, parcels: number, position: {lat: number, lng: number}}[];
+    if (demandInputs.length === 0) {
         return {
             ...prevState!,
             error: "Please add at least one demand location to the map.",
         }
     }
-    const demands: Demand[] = demandPositions.map((data, i) => ({
+    const demands: Demand[] = demandInputs.map((data, i) => ({
         id: `D${i + 1}`,
         ...data
     }));
@@ -155,7 +148,6 @@ export async function runOptimization(
             if (assignedDemands.has(demand.id)) continue;
 
             for (const vehicle of vehicles) {
-                // Simple capacity check
                 const currentLoad = vehicleAssignments[vehicle.id].reduce((acc, d) => acc + d.parcels, 0);
                 if (currentLoad + demand.parcels > vehicle.parcels) continue;
 
@@ -177,8 +169,7 @@ export async function runOptimization(
             assignedDemands.add(demand.id);
             availableDemands = availableDemands.filter(d => d.id !== demand.id);
         } else {
-            // No more assignments possible (e.g., due to capacity)
-            break;
+            break; // No more assignments possible
         }
     }
     
@@ -190,9 +181,14 @@ export async function runOptimization(
             const destination = assigned[assigned.length-1].position;
             const waypoints = assigned.slice(0, assigned.length-1).map(d => d.position);
 
-            const directions = await getDirections(origin, destination, waypoints);
+            const directions = await getDirections(origin, destination, waypoints, useTraffic);
             
-            let etaSeconds = directions.duration;
+            // Apply weather delay if toggled
+            let etaSeconds = useTraffic ? directions.duration_in_traffic : directions.duration;
+            if (useWeather) {
+                etaSeconds *= 1.25; // Add 25% delay for weather
+            }
+
 
             routes.push({
                 vehicleId: vehicle.id,
@@ -217,11 +213,12 @@ export async function runOptimization(
       )
       .join('\n');
     const idleSummary = idleVehicles.length > 0 ? `\nIdle vehicles: ${idleVehicles.map((v) => v.id).join(', ')}.` : '';
+    const configSummary = `\nConfiguration: Traffic (${useTraffic ? 'ON' : 'OFF'}), Weather (${useWeather ? 'ON' : 'OFF'})`;
     
-    const explanationInput = `${assignmentSummary}${idleSummary}`;
+    const explanationInput = `${assignmentSummary}${idleSummary}${configSummary}`;
     const aiResult = await explainRouteAssignments({ vehicleAssignments: explanationInput });
 
-    // Load geometry library for polyline decoding. This is a bit of a hack for the server action.
+    // Load geometry library for polyline decoding.
     const google = { maps: { geometry: { encoding: {
       decodePath: (encodedPath: string) => {
         let index = 0, len = encodedPath.length;
@@ -251,6 +248,17 @@ export async function runOptimization(
           path.push({lat: lat / 1e5, lng: lng / 1e5});
         }
         return path.map(p => ({lat: () => p.lat, lng: () => p.lng}));
+      },
+      // Added spherical for animation calculation
+      spherical: {
+          computeDistanceBetween: (from, to) => getDistance(from.toJSON(), to.toJSON()),
+          interpolate: (from, to, fraction) => {
+              const fromLatLng = from.toJSON();
+              const toLatLng = to.toJSON();
+              const lat = fromLatLng.lat + (toLatLng.lat - fromLatLng.lat) * fraction;
+              const lng = fromLatLng.lng + (toLatLng.lng - fromLatLng.lng) * fraction;
+              return { toJSON: () => ({lat, lng}) };
+          }
       }
     }}}}
 

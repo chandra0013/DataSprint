@@ -1,16 +1,15 @@
-
 // @ts-nocheck
 "use client";
 
 import { useState, useActionState, useEffect, useMemo, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import {
-  APIProvider,
   Map,
   AdvancedMarker,
   Pin,
   useMap,
   useMapsLibrary,
+  InfoWindow
 } from "@vis.gl/react-google-maps";
 import {
   Accordion,
@@ -21,14 +20,17 @@ import {
 import {
   Bot,
   ChevronDown,
-  Clock,
+  Cloudy,
   Loader2,
   Package,
   PlusCircle,
   Route as RouteIcon,
   Sparkles,
+  Sun,
+  TrafficCone,
   Trash2,
   Truck,
+  Wind,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -56,6 +58,8 @@ import { Header } from "@/components/header";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+
 
 const initialState: OptimizationResult = {
   vehicles: [],
@@ -79,74 +83,132 @@ const vehicleColors = [
   "#17becf",
 ];
 
-// Custom hook to handle geocoding
-const useGeocoder = () => {
-  const geocodingApi = useMapsLibrary('geocoding');
-  const [geocoder, setGeocoder] = useState(null);
-
-  useEffect(() => {
-    if (geocodingApi) {
-      setGeocoder(new geocodingApi.Geocoder());
-    }
-  }, [geocodingApi]);
-
-  return geocoder;
-};
-
 // ############################
 // ##### MAP COMPONENTS #######
 // ############################
 
-const Polyline = (props) => {
+const Polyline = ({ path, ...options }) => {
   const map = useMap();
   const [polyline, setPolyline] = useState(null);
 
   useEffect(() => {
     if (map && !polyline) {
       const newPolyline = new google.maps.Polyline();
-      newPolyline.setOptions(props);
       setPolyline(newPolyline);
     }
-  }, [map, polyline, props]);
-
-  useEffect(() => {
-    if (polyline) {
-      polyline.setOptions(props);
-    }
-  }, [polyline, props]);
-
-  useEffect(() => {
-    if (polyline) {
-      polyline.setMap(map);
-    }
+    // Clean up the polyline on unmount
     return () => {
       if (polyline) {
         polyline.setMap(null);
       }
     };
-  }, [map, polyline]);
+  }, [map]);
+
+  useEffect(() => {
+    if (polyline) {
+      polyline.setPath(path);
+      polyline.setOptions(options);
+      polyline.setMap(map);
+    }
+  }, [polyline, path, options, map]);
 
   return null;
 };
+
+
+const AnimatedVehicle = ({ route, color, index }) => {
+  const [position, setPosition] = useState(route.route[0]);
+  const animationProgressRef = useRef(0);
+  const animationFrameId = useRef(null);
+
+  useEffect(() => {
+    const totalDistance = route.distance;
+    const duration = route.eta * 60 * 1000; // eta in minutes to ms
+    let startTime;
+
+    const animate = (timestamp) => {
+      if (!startTime) startTime = timestamp;
+      const elapsedTime = timestamp - startTime;
+      const progress = Math.min(elapsedTime / duration, 1);
+
+      const traveledDistance = progress * totalDistance;
+
+      let currentLegDistance = 0;
+      for (let i = 0; i < route.route.length - 1; i++) {
+        const p1 = route.route[i];
+        const p2 = route.route[i + 1];
+        const legDistance = google.maps.geometry.spherical.computeDistanceBetween(
+          new google.maps.LatLng(p1),
+          new google.maps.LatLng(p2)
+        );
+
+        if (currentLegDistance + legDistance >= traveledDistance) {
+          const distanceIntoLeg = traveledDistance - currentLegDistance;
+          const fraction = distanceIntoLeg / legDistance;
+          const newPos = google.maps.geometry.spherical.interpolate(
+            new google.maps.LatLng(p1),
+            new google.maps.LatLng(p2),
+            fraction
+          );
+          setPosition(newPos.toJSON());
+          break;
+        }
+        currentLegDistance += legDistance;
+      }
+
+      if (progress < 1) {
+        animationFrameId.current = requestAnimationFrame(animate);
+      }
+    };
+
+    animationFrameId.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+      }
+    };
+  }, [route]);
+
+  return (
+    <AdvancedMarker
+      position={position}
+      title={`Vehicle ${route.vehicleId}`}
+    >
+      <Truck className="h-8 w-8 p-1 bg-background rounded-full shadow-lg" style={{ color }} />
+    </AdvancedMarker>
+  );
+};
+
 
 const MapView = ({ result, isPending }) => {
   const mapRef = useRef(null);
 
   useEffect(() => {
-    if (mapRef.current && result?.routes?.length > 0) {
-      const bounds = new google.maps.LatLngBounds();
-      result.routes.forEach(route => {
-        route.route.forEach(point => {
-          bounds.extend(new google.maps.LatLng(point.lat, point.lng));
+    if (mapRef.current && result?.mapCenter) {
+      if (result.routes?.length > 0 || result.demands?.length > 0 || result.vehicles?.length > 0) {
+        const bounds = new google.maps.LatLngBounds();
+        result.routes?.forEach(route => {
+          route.route.forEach(point => {
+            bounds.extend(new google.maps.LatLng(point.lat, point.lng));
+          });
         });
-      });
-      result.demands.forEach(demand => {
+        result.demands?.forEach(demand => {
           bounds.extend(new google.maps.LatLng(demand.position.lat, demand.position.lng));
-      });
-       result.vehicles.forEach(vehicle => {
+        });
+        result.vehicles?.forEach(vehicle => {
           bounds.extend(new google.maps.LatLng(vehicle.position.lat, vehicle.position.lng));
-      });
-      mapRef.current.fitBounds(bounds);
+        });
+        if (!bounds.isEmpty()) {
+            mapRef.current.fitBounds(bounds);
+        } else {
+             mapRef.current.setCenter(result.mapCenter);
+             mapRef.current.setZoom(12);
+        }
+      } else {
+        mapRef.current.setCenter(result.mapCenter);
+        mapRef.current.setZoom(12);
+      }
     }
   }, [result]);
 
@@ -179,28 +241,33 @@ const MapView = ({ result, isPending }) => {
   }
 
   return (
-    <div className="h-1/2 relative">
+    <div className="h-full relative">
       {isPending && (
           <div className="absolute inset-0 bg-background/50 flex items-center justify-center z-10">
             <Loader2 className="animate-spin h-8 w-8"/>
           </div>
       )}
       <Map {...mapOptions} ref={mapRef}>
-        {result?.routes?.map((route, idx) => (
-            <Polyline
-                key={`r-${route.vehicleId}`}
-                path={route.route}
-                strokeColor={vehicleColors[idx % vehicleColors.length]}
-                strokeOpacity={0.8}
-                strokeWeight={6}
-                geodesic={true}
-            />
-        ))}
+        {result?.routes?.map((route, idx) => {
+            const color = vehicleColors[idx % vehicleColors.length];
+            return (
+              <g key={`route-group-${route.vehicleId}`}>
+                <Polyline
+                    path={route.route}
+                    strokeColor={color}
+                    strokeOpacity={0.8}
+                    strokeWeight={6}
+                    geodesic={true}
+                />
+                <AnimatedVehicle route={route} color={color} index={idx} />
+              </g>
+            )
+        })}
 
-        {result?.vehicles?.map((v, i) => {
-            const isIdle = result.idleVehicles.some(iv => iv.id === v.id);
-            const route = result.routes.find(r => r.vehicleId === v.id);
-            const color = route ? vehicleColors[result.routes.indexOf(route) % vehicleColors.length] : "#808080";
+        {/* Initial Vehicle Markers (pre-simulation) */}
+        {(result?.routes?.length === 0) && result?.vehicles?.map((v, i) => {
+            const isIdle = result.idleVehicles?.some(iv => iv.id === v.id);
+            const color = isIdle ? "#808080" : vehicleColors[i % vehicleColors.length]
             
             return (
                 <AdvancedMarker
@@ -212,6 +279,17 @@ const MapView = ({ result, isPending }) => {
                 </AdvancedMarker>
             )
         })}
+        
+        {result?.idleVehicles?.map((v, i) => (
+             <AdvancedMarker
+                key={`v-idle-${v.id}`}
+                position={v.position}
+                title={`Idle Vehicle ${v.id}`}
+            >
+                <Truck className="h-8 w-8 p-1 bg-background rounded-full shadow-lg text-gray-500 opacity-60" />
+            </AdvancedMarker>
+        ))}
+
 
         {result?.demands?.map((d) => (
             <AdvancedMarker
@@ -313,6 +391,51 @@ const ResultsDisplay = ({ result }) => {
 }
 
 // ############################
+// ### AUTOCOMPLETE INPUT #####
+// ############################
+
+const AddressAutocompleteInput = ({ onPlaceSelect, placeholder, className }) => {
+    const places = useMapsLibrary('places');
+    const inputRef = useRef(null);
+    const [autocomplete, setAutocomplete] = useState(null);
+
+    useEffect(() => {
+        if (places && inputRef.current && !autocomplete) {
+            const newAutocomplete = new places.Autocomplete(inputRef.current, {
+                fields: ["geometry.location", "formatted_address"],
+            });
+            setAutocomplete(newAutocomplete);
+        }
+    }, [places, autocomplete]);
+
+    useEffect(() => {
+        if (autocomplete) {
+            const listener = autocomplete.addListener('place_changed', () => {
+                const place = autocomplete.getPlace();
+                if (place.geometry) {
+                    onPlaceSelect(place);
+                    if (inputRef.current) {
+                        inputRef.current.value = "";
+                    }
+                }
+            });
+            return () => {
+                listener.remove();
+            };
+        }
+    }, [autocomplete, onPlaceSelect]);
+
+    return (
+        <Input
+            ref={inputRef}
+            placeholder={placeholder}
+            className={className}
+        />
+    );
+};
+
+
+// ############################
 // ######## FORM ##############
 // ############################
 
@@ -320,34 +443,25 @@ const FleetForm = ({ isPending }) => {
     const [city, setCity] = useState(Object.keys(CITIES)[0]);
     const [vehicles, setVehicles] = useState([]);
     const [demands, setDemands] = useState([]);
-
-    const [newVehicleAddress, setNewVehicleAddress] = useState("");
-    const [newDemandAddress, setNewDemandAddress] = useState("");
     const [newDemandParcels, setNewDemandParcels] = useState(1);
-    const geocoder = useGeocoder();
+    
+    const [useTraffic, setUseTraffic] = useState(true);
+    const [useWeather, setUseWeather] = useState(false);
 
-    const addAddress = async (type) => {
-        const address = type === 'vehicle' ? newVehicleAddress : newDemandAddress;
-        if (!address || !geocoder) return;
 
-        const request = { address, region: city };
-        geocoder.geocode(request, (results, status) => {
-            if (status === 'OK' && results[0]) {
-                const position = results[0].geometry.location.toJSON();
-                if (type === 'vehicle') {
-                    setVehicles(v => [...v, position]);
-                    setNewVehicleAddress("");
-                } else {
-                    setDemands(d => [...d, { address, parcels: newDemandParcels, position }]);
-                    setNewDemandAddress("");
-                    setNewDemandParcels(1);
-                }
-            } else {
-                alert(`Geocode was not successful for the following reason: ${status}`);
-            }
-        });
+    const handleAddVehicle = (place) => {
+        const position = place.geometry.location.toJSON();
+        const address = place.formatted_address;
+        setVehicles(v => [...v, { address, position }]);
     };
     
+    const handleAddDemand = (place) => {
+        const position = place.geometry.location.toJSON();
+        const address = place.formatted_address;
+        setDemands(d => [...d, { address, parcels: newDemandParcels, position }]);
+        setNewDemandParcels(1);
+    };
+
     return (
         <Card className="h-full flex flex-col bg-background/30 border-border/20 shadow-xl">
             <CardHeader>
@@ -358,6 +472,8 @@ const FleetForm = ({ isPending }) => {
                 <input type="hidden" name="city" value={city} />
                 <input type="hidden" name="vehicles" value={JSON.stringify(vehicles)} />
                 <input type="hidden" name="demands" value={JSON.stringify(demands)} />
+                <input type="hidden" name="useTraffic" value={useTraffic} />
+                <input type="hidden" name="useWeather" value={useWeather} />
                 
                 <div className="space-y-2">
                     <Label htmlFor="city">Map Region</Label>
@@ -372,6 +488,25 @@ const FleetForm = ({ isPending }) => {
                         </SelectContent>
                     </Select>
                 </div>
+
+                {/* SIMULATION OPTIONS */}
+                <div className="space-y-4">
+                    <Label>Simulation Options</Label>
+                    <div className="flex items-center justify-between p-3 border rounded-md">
+                        <div className="flex items-center gap-2">
+                           <TrafficCone size={16} />
+                           <Label htmlFor="traffic-switch">Live Traffic</Label>
+                        </div>
+                        <Switch id="traffic-switch" checked={useTraffic} onCheckedChange={setUseTraffic} />
+                    </div>
+                     <div className="flex items-center justify-between p-3 border rounded-md">
+                        <div className="flex items-center gap-2">
+                           <Cloudy size={16} />
+                           <Label htmlFor="weather-switch">Weather Effects</Label>
+                        </div>
+                        <Switch id="weather-switch" checked={useWeather} onCheckedChange={setUseWeather} />
+                    </div>
+                </div>
                 
                 {/* VEHICLES */}
                 <div className="space-y-2">
@@ -379,21 +514,22 @@ const FleetForm = ({ isPending }) => {
                     <div className="p-2 border rounded-md max-h-32 overflow-y-auto space-y-1">
                         {vehicles.map((v, i) => (
                            <div key={i} className="flex items-center justify-between text-sm bg-muted/20 p-1.5 rounded">
-                               <div className="flex items-center gap-2">
+                               <div className="flex items-center gap-2 overflow-hidden">
                                 <Truck size={16}/>
-                                <span>{`Location ${i + 1}`}</span>
+                                <span className="truncate">{v.address}</span>
                                </div>
-                               <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setVehicles(current => current.filter((_, idx) => idx !== i))}>
+                               <Button size="icon" variant="ghost" className="h-6 w-6 shrink-0" onClick={() => setVehicles(current => current.filter((_, idx) => idx !== i))}>
                                    <X size={14}/>
                                </Button>
                            </div>
                         ))}
                         {vehicles.length === 0 && <p className="text-xs text-muted-foreground text-center p-2">Add a vehicle to begin.</p>}
                     </div>
-                    <div className="flex gap-2">
-                        <Input value={newVehicleAddress} onChange={e => setNewVehicleAddress(e.target.value)} placeholder="Enter vehicle start address" className="text-sm"/>
-                        <Button type="button" onClick={() => addAddress('vehicle')} disabled={!newVehicleAddress}><PlusCircle size={16}/></Button>
-                    </div>
+                    <AddressAutocompleteInput
+                         onPlaceSelect={handleAddVehicle}
+                         placeholder="Enter vehicle start address"
+                         className="text-sm"
+                     />
                 </div>
 
                 {/* DEMANDS */}
@@ -402,12 +538,12 @@ const FleetForm = ({ isPending }) => {
                      <div className="p-2 border rounded-md max-h-32 overflow-y-auto space-y-1">
                         {demands.map((d, i) => (
                            <div key={i} className="flex items-center justify-between text-sm bg-muted/20 p-1.5 rounded">
-                               <div className="flex items-center gap-2">
+                               <div className="flex items-center gap-2 overflow-hidden">
                                 <Package size={16}/>
                                 <span className="truncate flex-1">{d.address}</span>
-                                <span className="font-bold bg-primary/20 text-primary px-1.5 py-0.5 rounded-full text-xs">{d.parcels}</span>
+                                <span className="font-bold bg-primary/20 text-primary px-1.5 py-0.5 rounded-full text-xs shrink-0">{d.parcels}</span>
                                </div>
-                               <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setDemands(current => current.filter((_, idx) => idx !== i))}>
+                               <Button size="icon" variant="ghost" className="h-6 w-6 shrink-0" onClick={() => setDemands(current => current.filter((_, idx) => idx !== i))}>
                                    <X size={14}/>
                                </Button>
                            </div>
@@ -415,9 +551,12 @@ const FleetForm = ({ isPending }) => {
                         {demands.length === 0 && <p className="text-xs text-muted-foreground text-center p-2">Add a demand point.</p>}
                     </div>
                     <div className="flex gap-2">
-                        <Input value={newDemandAddress} onChange={e => setNewDemandAddress(e.target.value)} placeholder="Enter delivery address" className="text-sm"/>
+                       <AddressAutocompleteInput
+                           onPlaceSelect={handleAddDemand}
+                           placeholder="Enter delivery address"
+                           className="text-sm flex-grow"
+                       />
                         <Input type="number" value={newDemandParcels} onChange={e => setNewDemandParcels(Number(e.target.value))} min={1} className="w-20 text-sm"/>
-                        <Button type="button" onClick={() => addAddress('demand')} disabled={!newDemandAddress}><PlusCircle size={16}/></Button>
                     </div>
                 </div>
 
@@ -438,9 +577,10 @@ const FleetForm = ({ isPending }) => {
 // ############################
 
 export default function Home() {
-  const [result, formAction] = useActionState(runOptimization, undefined);
-  const { pending } = useFormStatus();
+  const [result, formAction, isPending] = useActionState(runOptimization, initialState);
   const { toast } = useToast();
+  
+  const [showApp, setShowApp] = useState(false);
 
   useEffect(() => {
     if (result?.error) {
@@ -451,16 +591,31 @@ export default function Home() {
       });
     }
   }, [result?.error, toast]);
+  
+  if (!showApp) {
+      return (
+         <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden animated-gradient">
+            <div className="absolute inset-0 z-0 bg-black/30 backdrop-blur-sm"></div>
+            <div className="relative z-10 flex flex-col items-center justify-center text-center text-white">
+                <h1 className="text-8xl font-bold tracking-tighter" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
+                <p className="mt-4 text-2xl font-light" style={{fontFamily: "'Inter', sans-serif"}}>They just fly</p>
+                <Button onClick={() => setShowApp(true)} size="lg" className="mt-12">Get Started</Button>
+            </div>
+        </div>
+      )
+  }
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background">
       <Header />
-      <main className="flex-grow flex pt-16">
+      <main className="flex-grow flex pt-16 h-[calc(100vh-4rem)]">
         <form action={formAction} className="w-full md:w-1/3 xl:w-1/4 p-4 h-full">
-           <FleetForm isPending={pending}/>
+           <FleetForm isPending={isPending}/>
         </form>
         <div className="w-full md:w-2/3 xl:w-3/4 h-full flex flex-col">
-            <MapView result={result} isPending={pending} />
+            <div className="flex-grow h-1/2">
+                <MapView result={result} isPending={isPending} />
+            </div>
             <div className="h-1/2 p-4 overflow-y-auto">
                 <ResultsDisplay result={result} />
             </div>
