@@ -1,0 +1,178 @@
+// @ts-nocheck
+'use server';
+
+import { z } from 'zod';
+import type { OptimizationResult, Vehicle, Demand, RouteInfo } from '@/lib/data';
+import { explainRouteAssignments } from '@/ai/flows/explain-route-assignments';
+
+const FormSchema = z.object({
+  region: z.string().min(1, 'Region is required.'),
+  vehicles: z.string().min(1, 'At least one vehicle is required.'),
+  demands: z.string().min(1, 'At least one demand is required.'),
+});
+
+// Mock Geocoding Data Store
+const geocodeCache = new Map<string, { lat: number; lng: number }>();
+
+function getMockCoords(key: string, center: { lat: number; lng: number }) {
+  if (geocodeCache.has(key)) {
+    return geocodeCache.get(key)!;
+  }
+  const coords = {
+    lat: center.lat + (Math.random() - 0.5) * 0.1,
+    lng: center.lng + (Math.random() - 0.5) * 0.1,
+  };
+  geocodeCache.set(key, coords);
+  return coords;
+}
+
+// Haversine distance calculation
+function getDistance(pos1: { lat: number; lng: number }, pos2: { lat: number; lng: number }) {
+  const R = 6371e3; // metres
+  const φ1 = (pos1.lat * Math.PI) / 180;
+  const φ2 = (pos2.lat * Math.PI) / 180;
+  const Δφ = ((pos2.lat - pos1.lat) * Math.PI) / 180;
+  const Δλ = ((pos2.lng - pos1.lng) * Math.PI) / 180;
+
+  const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c; // in metres
+}
+
+export async function runOptimization(
+  prevState: OptimizationResult | undefined,
+  formData: FormData
+): Promise<OptimizationResult> {
+  try {
+    const validatedFields = FormSchema.safeParse({
+      region: formData.get('region'),
+      vehicles: formData.get('vehicles'),
+      demands: formData.get('demands'),
+    });
+
+    if (!validatedFields.success) {
+      return {
+        ...prevState!,
+        error: validatedFields.error.errors.map((e) => e.message).join(', '),
+      };
+    }
+
+    const { region, vehicles: vehicleStr, demands: demandStr } = validatedFields.data;
+
+    // 1. Geocode Region to get map center
+    // In a real app, you'd use a geocoding API here.
+    const mapCenter = { lat: 37.7749, lng: -122.4194 }; // Default to SF
+    geocodeCache.clear();
+    getMockCoords(region, mapCenter);
+
+    // 2. Parse and geocode vehicles and demands
+    const vehicles: Vehicle[] = vehicleStr
+      .split('\n')
+      .filter((v) => v.trim() !== '')
+      .map((line, i) => ({
+        id: `V${i + 1}`,
+        address: line.trim(),
+        parcels: 0, // Vehicle capacity not implemented in this version
+        position: getMockCoords(line.trim(), mapCenter),
+      }));
+
+    const demands: Demand[] = demandStr
+      .split('\n')
+      .filter((d) => d.trim() !== '')
+      .map((line, i) => {
+        const match = line.match(/(\d+)\s*parcels?\s*to\s*(.*)/i);
+        return {
+          id: `D${i + 1}`,
+          parcels: match ? parseInt(match[1], 10) : 1,
+          address: match ? match[2].trim() : line.trim(),
+          position: getMockCoords(match ? match[2].trim() : line.trim(), mapCenter),
+        };
+      });
+
+    // 3. Run Greedy Optimization Algorithm
+    const routes: RouteInfo[] = [];
+    const assignedDemands = new Set<string>();
+    const vehicleAssignments: Record<string, Demand[]> = {};
+
+    for (const vehicle of vehicles) {
+      vehicleAssignments[vehicle.id] = [];
+    }
+    
+    // For this simple greedy algorithm, we just assign one demand per vehicle
+    // A real algorithm would consider capacity and multi-stop routes
+    for (let i = 0; i < demands.length; i++) {
+        let bestVehicle: Vehicle | null = null;
+        let bestDistance = Infinity;
+        
+        const demand = demands[i];
+
+        for (const vehicle of vehicles) {
+            // Check if this vehicle is already assigned
+            if (!vehicleAssignments[vehicle.id].length) {
+                const distance = getDistance(vehicle.position, demand.position);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    bestVehicle = vehicle;
+                }
+            }
+        }
+
+        if (bestVehicle) {
+            vehicleAssignments[bestVehicle.id].push(demand);
+            assignedDemands.add(demand.id);
+        }
+    }
+    
+    for (const vehicle of vehicles) {
+        if (vehicleAssignments[vehicle.id].length > 0) {
+            const assigned = vehicleAssignments[vehicle.id];
+            const routePoints = [vehicle.position, ...assigned.map(d => d.position)];
+            let totalDistance = 0;
+            for(let i = 0; i < routePoints.length -1; i++){
+                totalDistance += getDistance(routePoints[i], routePoints[i+1]);
+            }
+            const MOCK_SPEED_MPS = 10; // meters per second
+            const etaMinutes = Math.round(totalDistance / MOCK_SPEED_MPS / 60);
+
+            routes.push({
+                vehicleId: vehicle.id,
+                demands: assigned,
+                route: routePoints,
+                distance: totalDistance,
+                eta: etaMinutes,
+            });
+        }
+    }
+
+    const idleVehicles = vehicles.filter(v => !vehicleAssignments[v.id] || vehicleAssignments[v.id].length === 0);
+
+    // 4. Generate AI Explanation
+    const assignmentSummary = routes
+      .map(
+        (r) =>
+          `Vehicle ${r.vehicleId} is assigned to deliver to ${r.demands.map((d) => d.address).join(', ')}. Estimated route time: ${r.eta} minutes.`
+      )
+      .join('\n');
+    const idleSummary = idleVehicles.length > 0 ? `\nIdle vehicles: ${idleVehicles.map((v) => v.id).join(', ')}.` : '';
+    
+    const explanationInput = `${assignmentSummary}${idleSummary}`;
+    const aiResult = await explainRouteAssignments({ vehicleAssignments: explanationInput });
+
+
+    return {
+      vehicles,
+      demands,
+      routes,
+      idleVehicles,
+      explanation: aiResult.explanation,
+      mapCenter,
+    };
+  } catch (error) {
+    console.error(error);
+    return {
+      ...prevState!,
+      error: 'An unexpected error occurred.',
+    };
+  }
+}
