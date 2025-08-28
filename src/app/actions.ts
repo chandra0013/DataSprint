@@ -7,14 +7,9 @@ import { CITIES } from '@/lib/data';
 import { explainRouteAssignments } from '@/ai/flows/explain-route-assignments';
 
 const FormSchema = z.object({
-  fleetMode: z.string(),
-  inputType: z.enum(['csv', 'manual']),
-  city: z.string().optional(),
-  vehicles: z.string(), // Can be CSV data or JSON string of locations
-  demands: z.string(), // Can be CSV data or JSON string of locations
-  rain: z.string().optional(),
-  traffic: z.string().optional(),
-  demandHotspots: z.string().optional(),
+  city: z.string(),
+  vehicles: z.string(), // JSON string of locations
+  demands: z.string(), // JSON string of locations
 });
 
 
@@ -52,33 +47,42 @@ async function getDirections(origin: any, destination: any, waypoints: any[] = [
     if (!apiKey) {
       throw new Error('Google Maps API key is missing.');
     }
-    const waypointString = waypoints.map(wp => `via:${wp.lat},${wp.lng}`).join('|');
-    const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&waypoints=${waypointString}&key=${apiKey}`;
+    const waypointsString = waypoints.map(wp => `${wp.lat},${wp.lng}`).join('|');
+    const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&waypoints=${waypointsString}&key=${apiKey}`;
 
     const response = await fetch(url);
     const data = await response.json();
 
     if (data.status !== 'OK') {
-        console.error('Directions API error:', data.error_message);
-        // Fallback to straight line if directions fail
+        console.error('Directions API error:', data.error_message, data.status);
+         // Fallback to straight line if directions fail
         const allPoints = [origin, ...waypoints, destination];
-        return {
+        const route = {
             path: allPoints,
             distance: allPoints.reduce((dist, point, i) => {
                 if (i === 0) return 0;
                 return dist + getDistance(allPoints[i-1], point);
             }, 0),
             duration: 0,
+            legs: [],
+            summary: "Directions service failed. Using straight line."
         };
+        return route;
     }
-
-    const leg = data.routes[0].legs[0];
-    const path = google.maps.geometry.encoding.decodePath(data.routes[0].overview_polyline.points);
+    
+    const route = data.routes[0];
+    const path = google.maps.geometry.encoding.decodePath(route.overview_polyline.points);
     
     return {
         path: path.map(p => ({lat: p.lat(), lng: p.lng()})),
-        distance: data.routes[0].legs.reduce((acc: number, leg: any) => acc + leg.distance.value, 0),
-        duration: data.routes[0].legs.reduce((acc: number, leg: any) => acc + leg.duration.value, 0), // in seconds
+        distance: route.legs.reduce((acc: number, leg: any) => acc + leg.distance.value, 0),
+        duration: route.legs.reduce((acc: number, leg: any) => acc + leg.duration.value, 0), // in seconds
+        legs: route.legs.map((leg: any) => ({
+          summary: leg.start_address + " to " + leg.end_address,
+          distance: leg.distance.text,
+          duration: leg.duration.text
+        })),
+        summary: route.summary,
     };
 }
 
@@ -92,6 +96,7 @@ export async function runOptimization(
     const validatedFields = FormSchema.safeParse(rawData);
 
     if (!validatedFields.success) {
+      console.log(validatedFields.error.errors)
       return {
         ...prevState!,
         error: validatedFields.error.errors.map((e) => e.message).join(', '),
@@ -99,85 +104,41 @@ export async function runOptimization(
     }
 
     const { 
-        fleetMode, 
-        inputType, 
         city,
         vehicles: vehicleData, 
         demands: demandData,
-        rain,
-        traffic
     } = validatedFields.data;
-
-    const config: OptimizationConfig = {
-        fleetMode,
-        rain: rain === 'on',
-        traffic: traffic === 'on',
-        demandHotspots: rawData.demandHotspots === 'on',
-    }
 
     // 1. Determine map center
     const mapCenter = CITIES[city || 'San Francisco'];
     geocodeCache.clear();
 
-    // 2. Parse vehicles and demands based on input type
-    let vehicles: Vehicle[];
-    let demands: Demand[];
-
-    if (inputType === 'manual') {
-        const vehiclePositions = JSON.parse(vehicleData) as {lat: number, lng: number}[];
-        if (vehiclePositions.length === 0) {
-            return {
-                ...prevState!,
-                error: "Please add at least one vehicle to the map.",
-            }
+    // 2. Parse vehicles and demands
+    const vehiclePositions = JSON.parse(vehicleData) as {lat: number, lng: number}[];
+    if (vehiclePositions.length === 0) {
+        return {
+            ...prevState!,
+            error: "Please add at least one vehicle to the map.",
         }
-        vehicles = vehiclePositions.map((pos, i) => ({
-            id: `V${i + 1}`,
-            address: `Vehicle Location ${i+1}`,
-            parcels: 10, // Default capacity
-            position: pos,
-        }));
-        
-        const demandPositions = JSON.parse(demandData) as {lat: number, lng: number}[];
-        if (demandPositions.length === 0) {
-            return {
-                ...prevState!,
-                error: "Please add at least one demand location to the map.",
-            }
-        }
-        demands = demandPositions.map((pos, i) => ({
-            id: `D${i + 1}`,
-            address: `Demand Location ${i+1}`,
-            parcels: 1, // Default parcel count
-            position: pos,
-        }));
-
-    } else { // CSV
-        vehicles = vehicleData
-            .split('\n')
-            .filter((v) => v.trim() !== '')
-            .map((line, i) => ({
-                id: `V${i + 1}`,
-                address: line.trim(),
-                parcels: 10, 
-                position: getMockCoords(line.trim(), mapCenter),
-            }));
-
-        demands = demandData
-            .split('\n')
-            .filter((d) => d.trim() !== '')
-            .map((line, i) => {
-                const match = line.match(/(\d+)\s*parcels?\s*to\s*(.*)/i);
-                const address = match ? match[2].trim() : line.trim();
-                return {
-                    id: `D${i + 1}`,
-                    parcels: match ? parseInt(match[1], 10) : 1,
-                    address,
-                    position: getMockCoords(address, mapCenter),
-                };
-            });
     }
-
+    const vehicles: Vehicle[] = vehiclePositions.map((pos, i) => ({
+        id: `V${i + 1}`,
+        address: `Vehicle Base ${i+1}`,
+        parcels: 10, // Default capacity
+        position: pos,
+    }));
+    
+    const demandPositions = JSON.parse(demandData) as {address: string, parcels: number, position: {lat: number, lng: number}}[];
+    if (demandPositions.length === 0) {
+        return {
+            ...prevState!,
+            error: "Please add at least one demand location to the map.",
+        }
+    }
+    const demands: Demand[] = demandPositions.map((data, i) => ({
+        id: `D${i + 1}`,
+        ...data
+    }));
 
     // 3. Run Greedy Optimization Algorithm
     const routes: RouteInfo[] = [];
@@ -221,7 +182,7 @@ export async function runOptimization(
         }
     }
     
-    // 4. Calculate routes and ETAs with environmental factors
+    // 4. Calculate routes and ETAs
      for (const vehicle of vehicles) {
         const assigned = vehicleAssignments[vehicle.id];
         if (assigned.length > 0) {
@@ -232,9 +193,6 @@ export async function runOptimization(
             const directions = await getDirections(origin, destination, waypoints);
             
             let etaSeconds = directions.duration;
-            // Apply multipliers for rain and traffic
-            if (config.rain) etaSeconds *= 1.15;
-            if (config.traffic) etaSeconds *= 1.25;
 
             routes.push({
                 vehicleId: vehicle.id,
@@ -242,6 +200,8 @@ export async function runOptimization(
                 route: directions.path,
                 distance: directions.distance,
                 eta: Math.round(etaSeconds / 60),
+                legs: directions.legs,
+                summary: directions.summary
             });
         }
     }
@@ -301,7 +261,6 @@ export async function runOptimization(
       idleVehicles,
       explanation: aiResult.explanation,
       mapCenter,
-      config,
     };
   } catch (error) {
     console.error(error);
