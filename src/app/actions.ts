@@ -88,15 +88,30 @@ export async function runOptimization(
     let demands: Demand[];
 
     if (inputType === 'manual') {
-        vehicles = (JSON.parse(vehicleData) as {lat: number, lng: number}[]).map((pos, i) => ({
+        const vehiclePositions = JSON.parse(vehicleData) as {lat: number, lng: number}[];
+        if (vehiclePositions.length === 0) {
+            return {
+                ...prevState!,
+                error: "Please add at least one vehicle to the map.",
+            }
+        }
+        vehicles = vehiclePositions.map((pos, i) => ({
             id: `V${i + 1}`,
-            address: `Manual Location ${i+1}`,
+            address: `Vehicle Location ${i+1}`,
             parcels: 10, // Default capacity
             position: pos,
         }));
-        demands = (JSON.parse(demandData) as {lat: number, lng: number}[]).map((pos, i) => ({
+        
+        const demandPositions = JSON.parse(demandData) as {lat: number, lng: number}[];
+        if (demandPositions.length === 0) {
+            return {
+                ...prevState!,
+                error: "Please add at least one demand location to the map.",
+            }
+        }
+        demands = demandPositions.map((pos, i) => ({
             id: `D${i + 1}`,
-            address: `Manual Demand ${i+1}`,
+            address: `Demand Location ${i+1}`,
             parcels: 1, // Default parcel count
             position: pos,
         }));
@@ -141,20 +156,33 @@ export async function runOptimization(
     for (const demand of demands) {
         let bestVehicle: Vehicle | null = null;
         let bestDistance = Infinity;
+        let vehicleForAssignment: Vehicle | null = null;
 
+        // Find an unassigned vehicle first
         for (const vehicle of vehicles) {
-            // Check if this vehicle is not yet assigned
             if (!vehicleAssignments[vehicle.id].length) {
                 const distance = getDistance(vehicle.position, demand.position);
                 if (distance < bestDistance) {
                     bestDistance = distance;
-                    bestVehicle = vehicle;
+                    vehicleForAssignment = vehicle;
                 }
             }
         }
 
-        if (bestVehicle) {
-            vehicleAssignments[bestVehicle.id].push(demand);
+        // If all vehicles are assigned, find the closest one that can take more demand (mock capacity)
+        if (!vehicleForAssignment) {
+            for (const vehicle of vehicles) {
+                 const distance = getDistance(vehicle.position, demand.position);
+                 if (distance < bestDistance) {
+                    bestDistance = distance;
+                    vehicleForAssignment = vehicle;
+                }
+            }
+        }
+
+
+        if (vehicleForAssignment) {
+            vehicleAssignments[vehicleForAssignment.id].push(demand);
             assignedDemands.add(demand.id);
         }
     }
@@ -191,7 +219,7 @@ export async function runOptimization(
     const assignmentSummary = routes
       .map(
         (r) =>
-          `Vehicle ${r.vehicleId} is assigned to demand at ${r.demands.map((d) => d.address).join(', ')}. Estimated route time: ${r.eta} minutes.`
+          `Vehicle ${r.vehicleId} is assigned to ${r.demands.length} demand(s) at locations ${r.demands.map((d) => d.address).join(', ')}. Estimated route time: ${r.eta} minutes.`
       )
       .join('\n');
     const idleSummary = idleVehicles.length > 0 ? `\nIdle vehicles: ${idleVehicles.map((v) => v.id).join(', ')}.` : '';
@@ -213,7 +241,7 @@ export async function runOptimization(
     console.error(error);
     return {
       ...prevState!,
-      error: 'An unexpected error occurred. Please check your data format.',
+      error: 'An unexpected error occurred. Please check your data format and try again.',
     };
   }
 }

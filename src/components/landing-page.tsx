@@ -11,18 +11,17 @@ import {
 import {
   Car,
   ChevronDown,
-  ChevronRight,
   CloudRain,
   FileUp,
   Loader2,
   MapIcon,
   MousePointerClick,
+  Package,
   Plane,
   Plus,
   Rocket,
-  Sparkles,
-  TrafficCone,
   Truck,
+  TrafficCone,
 } from "lucide-react";
 
 import { runOptimization } from "@/app/actions";
@@ -49,6 +48,7 @@ import { Switch } from "./ui/switch";
 import { FleetOptimizerPage } from "./fleet-optimizer-page";
 import { cn } from "@/lib/utils";
 import { Header } from "./header";
+import { useToast } from "@/hooks/use-toast";
 
 const initialState: OptimizationResult = {
   vehicles: [],
@@ -88,7 +88,7 @@ function SubmitButton() {
         </>
       ) : (
         <>
-          <Sparkles className="mr-2 h-4 w-4" />
+          <Rocket className="mr-2 h-4 w-4" />
           Start Simulation
         </>
       )}
@@ -103,11 +103,14 @@ const ManualSetupMap = ({ vehicles, setVehicles, demands, setDemands, city }) =>
   useEffect(() => {
     if (map) {
       const listener = map.addListener('click', (e: google.maps.MapMouseEvent) => {
-        if (adding === 'vehicle' && e.latLng) {
-          setVehicles(v => [...v, e.latLng!.toJSON()]);
+        if (!e.latLng) return;
+        const newPosition = e.latLng.toJSON();
+
+        if (adding === 'vehicle') {
+          setVehicles(v => [...v, newPosition]);
         }
-        if (adding === 'demand' && e.latLng) {
-          setDemands(d => [...d, e.latLng!.toJSON()]);
+        if (adding === 'demand') {
+          setDemands(d => [...d, newPosition]);
         }
         setAdding(null);
       });
@@ -155,13 +158,14 @@ const ManualSetupMap = ({ vehicles, setVehicles, demands, setDemands, city }) =>
 
 export function LandingPage() {
   const [result, formAction] = useActionState(runOptimization, undefined);
-  const [currentStep, setCurrentStep] = useState(1);
   const [fleetMode, setFleetMode] = useState(FLEET_MODES[1].id);
   const [inputType, setInputType] = useState<'csv' | 'manual'>('manual');
   
   const [city, setCity] = useState(Object.keys(CITIES)[0]);
   const [manualVehicles, setManualVehicles] = useState<{lat: number, lng: number}[]>([]);
   const [manualDemands, setManualDemands] = useState<{lat: number, lng: number}[]>([]);
+  const { toast } = useToast();
+
 
   const scrollToSetup = () => {
     const setupElement = document.getElementById('setup-section');
@@ -169,6 +173,16 @@ export function LandingPage() {
         setupElement.scrollIntoView({behavior: 'smooth'});
     }
   }
+
+  useEffect(() => {
+    if (result?.error) {
+      toast({
+        variant: "destructive",
+        title: "Optimization Error",
+        description: result.error,
+      });
+    }
+  }, [result?.error, toast]);
 
 
   if(result && !result.error){
@@ -178,7 +192,7 @@ export function LandingPage() {
   return (
     <div className="flex flex-col min-h-screen">
       <Header/>
-      <section className="flex-grow flex flex-col items-center justify-center text-center px-4">
+      <section className="flex-grow flex flex-col items-center justify-center text-center px-4 -mt-16">
         <h1 className="text-8xl md:text-9xl font-bold font-headline text-primary-foreground">
           Fle-w
         </h1>
@@ -233,8 +247,8 @@ export function LandingPage() {
             <CardContent className="space-y-6">
                 <input type="hidden" name="inputType" value={inputType} />
                 <div className="flex gap-4">
-                    <Button variant={inputType === 'csv' ? 'secondary' : 'outline'} onClick={() => setInputType('csv')} className="w-full"><FileUp className="mr-2"/> Upload Data File</Button>
-                    <Button variant={inputType === 'manual' ? 'secondary' : 'outline'} onClick={() => setInputType('manual')} className="w-full"><MapIcon className="mr-2"/> Manual Setup</Button>
+                    <Button type="button" variant={inputType === 'csv' ? 'secondary' : 'outline'} onClick={() => setInputType('csv')} className="w-full"><FileUp className="mr-2"/> Upload Data File</Button>
+                    <Button type="button" variant={inputType === 'manual' ? 'secondary' : 'outline'} onClick={() => setInputType('manual')} className="w-full"><MapIcon className="mr-2"/> Manual Setup</Button>
                 </div>
 
                 {inputType === 'csv' ? (

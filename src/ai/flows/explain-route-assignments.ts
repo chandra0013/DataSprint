@@ -31,9 +31,9 @@ const prompt = ai.definePrompt({
   name: 'explainRouteAssignmentsPrompt',
   input: {schema: ExplainRouteAssignmentsInputSchema},
   output: {schema: ExplainRouteAssignmentsOutputSchema},
-  prompt: `You are an AI assistant that provides clear, concise explanations for vehicle assignments and route choices in a fleet optimization system.
+  prompt: `You are an AI assistant that provides clear, concise explanations for vehicle assignments and route choices in a fleet optimization system. Your primary goal is to explain *why* the given assignments were made, focusing on efficiency and logic.
 
-  Given the following information about vehicle assignments and routes, explain the reasoning behind the choices in a human-readable format.
+  Given the following information about vehicle assignments and routes, explain the reasoning behind the choices in a human-readable format. For instance, mention that vehicles were assigned to the nearest available demand points to minimize travel time.
 
   Vehicle Assignments and Routes: {{{vehicleAssignments}}}`,
 });
@@ -45,6 +45,10 @@ const explainRouteAssignmentsFlow = ai.defineFlow(
     outputSchema: ExplainRouteAssignmentsOutputSchema,
   },
   async input => {
+    // If the input is empty or just contains idle vehicles, provide a default message.
+    if (!input.vehicleAssignments.trim() || input.vehicleAssignments.includes('Idle vehicles')) {
+         return { explanation: "No active routes were generated as no demand locations were provided or assigned. Please check your input." };
+    }
     const {output} = await prompt(input);
     return output!;
   }
