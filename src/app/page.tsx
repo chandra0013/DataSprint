@@ -1,3 +1,4 @@
+
 // @ts-nocheck
 "use client";
 
@@ -230,7 +231,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
     center: mapCenter,
     zoom: 12,
     gestureHandling: "greedy",
-    disableDefaultUI: true,
+    disableDefaultUI: false,
     styles: [
         { elementType: "geometry", stylers: [{ color: "#242f3e" }] },
         { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] },
@@ -267,7 +268,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
         {hasSimulationRun && result?.routes?.map((route, idx) => {
             const color = vehicleColors[idx % vehicleColors.length];
             return (
-              <g key={`route-group-${route.vehicleId}`}>
+              <React.Fragment key={`route-group-${route.vehicleId}`}>
                 <Polyline
                     path={route.route}
                     strokeColor={color}
@@ -276,7 +277,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
                     geodesic={true}
                 />
                 <AnimatedVehicle route={route} color={color} index={idx} />
-              </g>
+              </React.Fragment>
             )
         })}
 
@@ -682,3 +683,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
