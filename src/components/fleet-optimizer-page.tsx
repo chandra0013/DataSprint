@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import {
   AdvancedMarker,
   Map,
   Pin,
-  Polyline,
+  useMap,
 } from "@vis.gl/react-google-maps";
 import {
   Clock,
@@ -88,6 +88,36 @@ const vehicleColors = [
   "#bcbd22",
   "#17becf",
 ];
+
+const Polyline = (props: google.maps.PolylineOptions) => {
+  const map = useMap();
+  const [polyline, setPolyline] = useState<google.maps.Polyline | null>(null);
+
+  useEffect(() => {
+    if (map && !polyline) {
+      setPolyline(new google.maps.Polyline(props));
+    }
+  }, [map, polyline, props]);
+
+  useEffect(() => {
+    if (polyline) {
+      polyline.setMap(map);
+    }
+    return () => {
+      if (polyline) {
+        polyline.setMap(null);
+      }
+    };
+  }, [map, polyline]);
+
+  useEffect(() => {
+    if (polyline) {
+      polyline.setOptions(props);
+    }
+  }, [polyline, props]);
+
+  return null;
+};
 
 export function FleetOptimizerPage() {
   const [state, formAction] = useFormState(runOptimization, initialState);
