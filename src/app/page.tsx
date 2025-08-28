@@ -1,3 +1,4 @@
+
 // @ts-nocheck
 "use client";
 
@@ -9,6 +10,7 @@ import {
   AdvancedMarker,
   Pin,
   useMap,
+  useMapsLibrary,
 } from "@vis.gl/react-google-maps";
 import {
   Accordion,
@@ -79,14 +81,14 @@ const vehicleColors = [
 
 // Custom hook to handle geocoding
 const useGeocoder = () => {
+  const geocodingApi = useMapsLibrary('geocoding');
   const [geocoder, setGeocoder] = useState(null);
-  const mapsLib = useMap()?.getPlatformMapsLibrary();
 
   useEffect(() => {
-    if (mapsLib?.Geocoder) {
-      setGeocoder(new mapsLib.Geocoder());
+    if (geocodingApi) {
+      setGeocoder(new geocodingApi.Geocoder());
     }
-  }, [mapsLib]);
+  }, [geocodingApi]);
 
   return geocoder;
 };
@@ -329,21 +331,21 @@ const FleetForm = ({ isPending }) => {
         if (!address || !geocoder) return;
 
         const request = { address, region: city };
-        const { results, status } = await geocoder.geocode(request);
-        
-        if (status === 'OK' && results[0]) {
-            const position = results[0].geometry.location.toJSON();
-            if (type === 'vehicle') {
-                setVehicles(v => [...v, position]);
-                setNewVehicleAddress("");
+        geocoder.geocode(request, (results, status) => {
+            if (status === 'OK' && results[0]) {
+                const position = results[0].geometry.location.toJSON();
+                if (type === 'vehicle') {
+                    setVehicles(v => [...v, position]);
+                    setNewVehicleAddress("");
+                } else {
+                    setDemands(d => [...d, { address, parcels: newDemandParcels, position }]);
+                    setNewDemandAddress("");
+                    setNewDemandParcels(1);
+                }
             } else {
-                setDemands(d => [...d, { address, parcels: newDemandParcels, position }]);
-                setNewDemandAddress("");
-                setNewDemandParcels(1);
+                alert(`Geocode was not successful for the following reason: ${status}`);
             }
-        } else {
-            alert(`Geocode was not successful for the following reason: ${status}`);
-        }
+        });
     };
     
     return (
