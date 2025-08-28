@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useEffect, useState, useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import {
   AdvancedMarker,
   Map,
@@ -120,7 +120,7 @@ const Polyline = (props: google.maps.PolylineOptions) => {
 };
 
 export function FleetOptimizerPage() {
-  const [state, formAction] = useFormState(runOptimization, initialState);
+  const [state, formAction] = useActionState(runOptimization, initialState);
   const { toast } = useToast();
 
   useEffect(() => {
