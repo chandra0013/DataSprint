@@ -28,13 +28,48 @@ function getDistance(pos1: { lat: number; lng: number }, pos2: { lat: number; ln
   return R * c; // in metres
 }
 
+// Mocked polyline decoding since the library is client-side
+function decodePolyline(encodedPath: string) {
+    let index = 0, len = encodedPath.length;
+    let lat = 0, lng = 0;
+    const path = [];
+
+    while (index < len) {
+        let b, shift = 0, result = 0;
+        do {
+            b = encodedPath.charCodeAt(index++) - 63;
+            result |= (b & 0x1f) << shift;
+            shift += 5;
+        } while (b >= 0x20);
+        const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
+        lat += dlat;
+
+        shift = 0;
+        result = 0;
+        do {
+            b = encodedPath.charCodeAt(index++) - 63;
+            result |= (b & 0x1f) << shift;
+            shift += 5;
+        } while (b >= 0x20);
+        const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
+        lng += dlng;
+
+        path.push({lat: lat / 1e5, lng: lng / 1e5});
+    }
+    return path;
+}
+
+
 async function getDirections(origin: any, destination: any, waypoints: any[] = [], useTraffic: boolean) {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
       throw new Error('Google Maps API key is missing.');
     }
-    const waypointsString = waypoints.map(wp => `${wp.lat},${wp.lng}`).join('|');
-    let url = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&waypoints=${waypointsString}&key=${apiKey}`;
+    const waypointsString = waypoints.map(wp => `via:${wp.lat},${wp.lng}`).join('|');
+    let url = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&key=${apiKey}`;
+    if (waypointsString) {
+        url += `&waypoints=${waypointsString}`;
+    }
 
     if (useTraffic) {
         url += `&departure_time=now`; // Add traffic consideration
@@ -45,27 +80,27 @@ async function getDirections(origin: any, destination: any, waypoints: any[] = [
 
     if (data.status !== 'OK') {
         console.error('Directions API error:', data.error_message, data.status);
-         // Fallback to straight line if directions fail
+        // Fallback to straight line if directions fail, but this shouldn't happen with valid keys/APIs enabled.
         const allPoints = [origin, ...waypoints, destination];
-        const route = {
+        const distance = allPoints.reduce((dist, point, i) => {
+            if (i === 0) return 0;
+            return dist + getDistance(allPoints[i-1], point);
+        }, 0);
+        return {
             path: allPoints,
-            distance: allPoints.reduce((dist, point, i) => {
-                if (i === 0) return 0;
-                return dist + getDistance(allPoints[i-1], point);
-            }, 0),
+            distance: distance,
             duration: 0,
             duration_in_traffic: 0,
             legs: [],
             summary: "Directions service failed. Using straight line."
         };
-        return route;
     }
     
     const route = data.routes[0];
-    const path = google.maps.geometry.encoding.decodePath(route.overview_polyline.points);
+    const path = decodePolyline(route.overview_polyline.points);
     
     return {
-        path: path.map(p => ({lat: p.lat(), lng: p.lng()})),
+        path: path,
         distance: route.legs.reduce((acc: number, leg: any) => acc + leg.distance.value, 0),
         duration: route.legs.reduce((acc: number, leg: any) => acc + leg.duration.value, 0), // in seconds
         duration_in_traffic: route.legs.reduce((acc: number, leg: any) => acc + (leg.duration_in_traffic?.value || leg.duration.value), 0),
@@ -178,8 +213,10 @@ export async function runOptimization(
         const assigned = vehicleAssignments[vehicle.id];
         if (assigned.length > 0) {
             const origin = vehicle.position;
+            // The actual destination for directions is the last demand point
             const destination = assigned[assigned.length-1].position;
-            const waypoints = assigned.slice(0, assigned.length-1).map(d => d.position);
+            // Waypoints are all demand points in between
+            const waypoints = assigned.slice(0, -1).map(d => d.position);
 
             const directions = await getDirections(origin, destination, waypoints, useTraffic);
             
@@ -209,58 +246,15 @@ export async function runOptimization(
     const assignmentSummary = routes
       .map(
         (r) =>
-          `Vehicle ${r.vehicleId} is assigned to ${r.demands.length} demand(s) at locations ${r.demands.map((d) => d.address).join(', ')}. Estimated route time: ${r.eta} minutes.`
+          `Vehicle ${r.vehicleId} is assigned to ${r.demands.length} demand(s) at locations: ${r.demands.map((d) => d.address).join(' -> ')}. Estimated route time: ${r.eta} minutes.`
       )
       .join('\n');
-    const idleSummary = idleVehicles.length > 0 ? `\nIdle vehicles: ${idleVehicles.map((v) => v.id).join(', ')}.` : '';
-    const configSummary = `\nConfiguration: Traffic (${useTraffic ? 'ON' : 'OFF'}), Weather (${useWeather ? 'ON' : 'OFF'})`;
+    const idleSummary = idleVehicles.length > 0 ? `\n\nIdle vehicles: ${idleVehicles.map((v) => `${v.id} at ${v.address}`).join(', ')}.` : '';
+    const configSummary = `\n\nConfiguration: Traffic simulation (${useTraffic ? 'ON' : 'OFF'}), Weather effects (${useWeather ? 'ON' : 'OFF'})`;
     
     const explanationInput = `${assignmentSummary}${idleSummary}${configSummary}`;
     const aiResult = await explainRouteAssignments({ vehicleAssignments: explanationInput });
 
-    // Load geometry library for polyline decoding.
-    const google = { maps: { geometry: { encoding: {
-      decodePath: (encodedPath: string) => {
-        let index = 0, len = encodedPath.length;
-        let lat = 0, lng = 0;
-        const path = [];
-    
-        while (index < len) {
-          let b, shift = 0, result = 0;
-          do {
-            b = encodedPath.charCodeAt(index++) - 63;
-            result |= (b & 0x1f) << shift;
-            shift += 5;
-          } while (b >= 0x20);
-          const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
-          lat += dlat;
-    
-          shift = 0;
-          result = 0;
-          do {
-            b = encodedPath.charCodeAt(index++) - 63;
-            result |= (b & 0x1f) << shift;
-            shift += 5;
-          } while (b >= 0x20);
-          const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
-          lng += dlng;
-    
-          path.push({lat: lat / 1e5, lng: lng / 1e5});
-        }
-        return path.map(p => ({lat: () => p.lat, lng: () => p.lng}));
-      },
-      // Added spherical for animation calculation
-      spherical: {
-          computeDistanceBetween: (from, to) => getDistance(from.toJSON(), to.toJSON()),
-          interpolate: (from, to, fraction) => {
-              const fromLatLng = from.toJSON();
-              const toLatLng = to.toJSON();
-              const lat = fromLatLng.lat + (toLatLng.lat - fromLatLng.lat) * fraction;
-              const lng = fromLatLng.lng + (toLatLng.lng - fromLatLng.lng) * fraction;
-              return { toJSON: () => ({lat, lng}) };
-          }
-      }
-    }}}}
 
     return {
       vehicles,
@@ -274,7 +268,7 @@ export async function runOptimization(
     console.error(error);
     return {
       ...prevState!,
-      error: 'An unexpected error occurred. Please check your data format and try again.',
+      error: 'An unexpected error occurred. Please check your API key, enabled APIs, and data format, then try again.',
     };
   }
 }

@@ -118,10 +118,13 @@ const Polyline = ({ path, ...options }) => {
 
 const AnimatedVehicle = ({ route, color, index }) => {
   const [position, setPosition] = useState(route.route[0]);
-  const animationProgressRef = useRef(0);
   const animationFrameId = useRef(null);
+  const mapsLib = useMapsLibrary('routes');
+
 
   useEffect(() => {
+     if (!mapsLib) return;
+
     const totalDistance = route.distance;
     const duration = route.eta * 60 * 1000; // eta in minutes to ms
     let startTime;
@@ -168,7 +171,7 @@ const AnimatedVehicle = ({ route, color, index }) => {
         cancelAnimationFrame(animationFrameId.current);
       }
     };
-  }, [route]);
+  }, [route, mapsLib]);
 
   return (
     <AdvancedMarker
@@ -181,40 +184,44 @@ const AnimatedVehicle = ({ route, color, index }) => {
 };
 
 
-const MapView = ({ result, isPending }) => {
-  const mapRef = useRef(null);
+const MapView = ({ city, vehicles, demands, result, isPending }) => {
+    const mapRef = useRef(null);
+    const mapCenter = CITIES[city];
 
-  useEffect(() => {
-    if (mapRef.current && result?.mapCenter) {
-      if (result.routes?.length > 0 || result.demands?.length > 0 || result.vehicles?.length > 0) {
-        const bounds = new google.maps.LatLngBounds();
-        result.routes?.forEach(route => {
-          route.route.forEach(point => {
-            bounds.extend(new google.maps.LatLng(point.lat, point.lng));
-          });
-        });
-        result.demands?.forEach(demand => {
-          bounds.extend(new google.maps.LatLng(demand.position.lat, demand.position.lng));
-        });
-        result.vehicles?.forEach(vehicle => {
-          bounds.extend(new google.maps.LatLng(vehicle.position.lat, vehicle.position.lng));
-        });
-        if (!bounds.isEmpty()) {
-            mapRef.current.fitBounds(bounds);
-        } else {
-             mapRef.current.setCenter(result.mapCenter);
-             mapRef.current.setZoom(12);
+    useEffect(() => {
+        if (mapRef.current) {
+            const bounds = new google.maps.LatLngBounds();
+            let hasPoints = false;
+
+            const points = [
+                ...(result?.routes?.flatMap(r => r.route) || []),
+                ...(result?.demands?.map(d => d.position) || []),
+                ...(result?.vehicles?.map(v => v.position) || []),
+                ...(vehicles.map(v => v.position)),
+                ...(demands.map(d => d.position)),
+            ];
+
+            if (points.length > 0) {
+                 points.forEach(point => {
+                    if (point?.lat && point?.lng) {
+                        bounds.extend(new google.maps.LatLng(point.lat, point.lng));
+                        hasPoints = true;
+                    }
+                });
+            }
+
+            if (hasPoints) {
+                mapRef.current.fitBounds(bounds);
+            } else {
+                mapRef.current.setCenter(mapCenter);
+                mapRef.current.setZoom(12);
+            }
         }
-      } else {
-        mapRef.current.setCenter(result.mapCenter);
-        mapRef.current.setZoom(12);
-      }
-    }
-  }, [result]);
+    }, [city, vehicles, demands, result, mapCenter]);
 
   const mapOptions = {
     mapId: "fleet-map",
-    center: result?.mapCenter || CITIES["New York"],
+    center: mapCenter,
     zoom: 12,
     gestureHandling: "greedy",
     disableDefaultUI: true,
@@ -240,6 +247,8 @@ const MapView = ({ result, isPending }) => {
     ]
   }
 
+  const hasSimulationRun = result?.routes?.length > 0 || result?.idleVehicles?.length > 0;
+
   return (
     <div className="h-full relative">
       {isPending && (
@@ -248,7 +257,8 @@ const MapView = ({ result, isPending }) => {
           </div>
       )}
       <Map {...mapOptions} ref={mapRef}>
-        {result?.routes?.map((route, idx) => {
+         {/* Routes and Animated Vehicles (Post-Simulation) */}
+        {hasSimulationRun && result?.routes?.map((route, idx) => {
             const color = vehicleColors[idx % vehicleColors.length];
             return (
               <g key={`route-group-${route.vehicleId}`}>
@@ -264,36 +274,40 @@ const MapView = ({ result, isPending }) => {
             )
         })}
 
-        {/* Initial Vehicle Markers (pre-simulation) */}
-        {(result?.routes?.length === 0) && result?.vehicles?.map((v, i) => {
-            const isIdle = result.idleVehicles?.some(iv => iv.id === v.id);
-            const color = isIdle ? "#808080" : vehicleColors[i % vehicleColors.length]
-            
-            return (
-                <AdvancedMarker
-                    key={`v-start-${v.id}`}
-                    position={v.position}
-                    title={`Vehicle ${v.id}`}
-                >
-                    <Truck className="h-8 w-8 p-1 bg-background rounded-full shadow-lg" style={{ color: color, opacity: isIdle ? 0.5 : 1 }} />
-                </AdvancedMarker>
-            )
-        })}
+        {/* Show initial markers only if simulation hasn't run */}
+        {!hasSimulationRun && (
+            <>
+              {vehicles.map((v, i) => (
+                  <AdvancedMarker
+                      key={`v-start-${i}`}
+                      position={v.position}
+                      title={`Vehicle start: ${v.address}`}
+                  >
+                      <Truck className="h-8 w-8 p-1 bg-background rounded-full shadow-lg" style={{ color: vehicleColors[i % vehicleColors.length] }} />
+                  </AdvancedMarker>
+              ))}
+              {demands.map((d, i) => (
+                  <AdvancedMarker
+                      key={`d-start-${i}`}
+                      position={d.position}
+                      title={`Demand: ${d.parcels} parcel(s) to ${d.address}`}
+                  >
+                    <Pin
+                      background={"#922E8B"}
+                      glyphColor={"#fff"}
+                      borderColor={"#922E8B"}
+                    >
+                      <Package className="h-5 w-5" />
+                    </Pin>
+                  </AdvancedMarker>
+              ))}
+            </>
+        )}
         
-        {result?.idleVehicles?.map((v, i) => (
-             <AdvancedMarker
-                key={`v-idle-${v.id}`}
-                position={v.position}
-                title={`Idle Vehicle ${v.id}`}
-            >
-                <Truck className="h-8 w-8 p-1 bg-background rounded-full shadow-lg text-gray-500 opacity-60" />
-            </AdvancedMarker>
-        ))}
-
-
-        {result?.demands?.map((d) => (
+        {/* Demand markers post-simulation */}
+        {hasSimulationRun && result?.demands?.map((d) => (
             <AdvancedMarker
-                key={`d-${d.id}`}
+                key={`d-result-${d.id}`}
                 position={d.position}
                 title={`Demand: ${d.parcels} parcel(s) to ${d.address}`}
             >
@@ -306,6 +320,18 @@ const MapView = ({ result, isPending }) => {
               </Pin>
             </AdvancedMarker>
         ))}
+
+        {/* Idle vehicle markers post-simulation */}
+        {hasSimulationRun && result?.idleVehicles?.map((v, i) => (
+             <AdvancedMarker
+                key={`v-idle-${v.id}`}
+                position={v.position}
+                title={`Idle Vehicle ${v.id}`}
+            >
+                <Truck className="h-8 w-8 p-1 bg-background rounded-full shadow-lg text-gray-500 opacity-60" />
+            </AdvancedMarker>
+        ))}
+
       </Map>
     </div>
   );
@@ -335,7 +361,18 @@ const ResultsDisplay = ({ result }) => {
                 <TabsList className="shrink-0">
                     <TabsTrigger value="assignments">Assignments ({result.routes.length})</TabsTrigger>
                     <TabsTrigger value="idle">Idle Vehicles ({result.idleVehicles.length})</TabsTrigger>
+                    <TabsTrigger value="explanation">AI Explanation</TabsTrigger>
                 </TabsList>
+                 <TabsContent value="explanation" className="flex-grow overflow-y-auto">
+                     <Card className="bg-muted/30">
+                         <CardHeader className="pb-2">
+                             <CardTitle className="text-base flex items-center gap-2"><Sparkles className="text-accent" size={18}/> AI Explanation</CardTitle>
+                         </CardHeader>
+                         <CardContent>
+                             <p className="text-sm text-muted-foreground whitespace-pre-wrap">{result.explanation}</p>
+                         </CardContent>
+                     </Card>
+                </TabsContent>
                 <TabsContent value="assignments" className="flex-grow overflow-y-auto">
                     <Accordion type="single" collapsible className="w-full">
                         {result.routes.map((route, idx) => (
@@ -350,14 +387,6 @@ const ResultsDisplay = ({ result }) => {
                                     </div>
                                 </AccordionTrigger>
                                 <AccordionContent className="space-y-4">
-                                     <Card className="bg-muted/30">
-                                         <CardHeader className="pb-2">
-                                             <CardTitle className="text-sm flex items-center gap-2"><Sparkles className="text-accent" size={16}/> AI Explanation</CardTitle>
-                                         </CardHeader>
-                                         <CardContent>
-                                             <p className="text-xs text-muted-foreground">{result.explanation}</p>
-                                         </CardContent>
-                                     </Card>
                                      <div className="text-xs space-y-2">
                                        <h4 className="font-semibold">Route Details:</h4>
                                         {route.legs.map((leg, legIdx) => (
@@ -380,7 +409,7 @@ const ResultsDisplay = ({ result }) => {
                         {result.idleVehicles.map(vehicle => (
                             <li key={vehicle.id} className="flex items-center gap-2 p-2 bg-muted/30 rounded-md">
                                 <Truck className="text-muted-foreground opacity-50"/>
-                                <span className="text-muted-foreground">{vehicle.id} is idle</span>
+                                <span className="text-muted-foreground">{vehicle.id} is idle at {vehicle.address}</span>
                             </li>
                         ))}
                      </ul>
@@ -394,19 +423,27 @@ const ResultsDisplay = ({ result }) => {
 // ### AUTOCOMPLETE INPUT #####
 // ############################
 
-const AddressAutocompleteInput = ({ onPlaceSelect, placeholder, className }) => {
+const AddressAutocompleteInput = ({ onPlaceSelect, placeholder, className, city }) => {
     const places = useMapsLibrary('places');
     const inputRef = useRef(null);
     const [autocomplete, setAutocomplete] = useState(null);
+    const map = useMap();
 
     useEffect(() => {
-        if (places && inputRef.current && !autocomplete) {
+        if (places && map && inputRef.current && !autocomplete) {
+            const cityBounds = new google.maps.LatLngBounds(
+              new google.maps.LatLng(CITIES[city].lat - 0.5, CITIES[city].lng - 0.5),
+              new google.maps.LatLng(CITIES[city].lat + 0.5, CITIES[city].lng + 0.5)
+            );
+
             const newAutocomplete = new places.Autocomplete(inputRef.current, {
                 fields: ["geometry.location", "formatted_address"],
+                bounds: cityBounds,
+                strictBounds: false,
             });
             setAutocomplete(newAutocomplete);
         }
-    }, [places, autocomplete]);
+    }, [places, autocomplete, map, city]);
 
     useEffect(() => {
         if (autocomplete) {
@@ -439,12 +476,8 @@ const AddressAutocompleteInput = ({ onPlaceSelect, placeholder, className }) => 
 // ######## FORM ##############
 // ############################
 
-const FleetForm = ({ isPending }) => {
-    const [city, setCity] = useState(Object.keys(CITIES)[0]);
-    const [vehicles, setVehicles] = useState([]);
-    const [demands, setDemands] = useState([]);
+const FleetForm = ({ isPending, city, setCity, vehicles, setVehicles, demands, setDemands }) => {
     const [newDemandParcels, setNewDemandParcels] = useState(1);
-    
     const [useTraffic, setUseTraffic] = useState(true);
     const [useWeather, setUseWeather] = useState(false);
 
@@ -529,6 +562,7 @@ const FleetForm = ({ isPending }) => {
                          onPlaceSelect={handleAddVehicle}
                          placeholder="Enter vehicle start address"
                          className="text-sm"
+                         city={city}
                      />
                 </div>
 
@@ -555,6 +589,7 @@ const FleetForm = ({ isPending }) => {
                            onPlaceSelect={handleAddDemand}
                            placeholder="Enter delivery address"
                            className="text-sm flex-grow"
+                           city={city}
                        />
                         <Input type="number" value={newDemandParcels} onChange={e => setNewDemandParcels(Number(e.target.value))} min={1} className="w-20 text-sm"/>
                     </div>
@@ -582,6 +617,12 @@ export default function Home() {
   
   const [showApp, setShowApp] = useState(false);
 
+  // Form state needs to be managed here to be passed to both FleetForm and MapView
+  const [city, setCity] = useState(Object.keys(CITIES)[0]);
+  const [vehicles, setVehicles] = useState([]);
+  const [demands, setDemands] = useState([]);
+
+
   useEffect(() => {
     if (result?.error) {
       toast({
@@ -597,8 +638,8 @@ export default function Home() {
          <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden animated-gradient">
             <div className="absolute inset-0 z-0 bg-black/30 backdrop-blur-sm"></div>
             <div className="relative z-10 flex flex-col items-center justify-center text-center text-white">
-                <h1 className="text-8xl font-bold tracking-tighter" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
-                <p className="mt-4 text-2xl font-light" style={{fontFamily: "'Inter', sans-serif"}}>They just fly</p>
+                <h1 className="text-8xl font-bold tracking-tighter text-white" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
+                <p className="mt-4 text-2xl font-light text-white" style={{fontFamily: "'Inter', sans-serif"}}>They just fly</p>
                 <Button onClick={() => setShowApp(true)} size="lg" className="mt-12">Get Started</Button>
             </div>
         </div>
@@ -610,11 +651,25 @@ export default function Home() {
       <Header />
       <main className="flex-grow flex pt-16 h-[calc(100vh-4rem)]">
         <form action={formAction} className="w-full md:w-1/3 xl:w-1/4 p-4 h-full">
-           <FleetForm isPending={isPending}/>
+           <FleetForm 
+             isPending={isPending}
+             city={city}
+             setCity={setCity}
+             vehicles={vehicles}
+             setVehicles={setVehicles}
+             demands={demands}
+             setDemands={setDemands}
+            />
         </form>
         <div className="w-full md:w-2/3 xl:w-3/4 h-full flex flex-col">
             <div className="flex-grow h-1/2">
-                <MapView result={result} isPending={isPending} />
+                <MapView 
+                  city={city}
+                  vehicles={vehicles}
+                  demands={demands}
+                  result={result} 
+                  isPending={isPending} 
+                />
             </div>
             <div className="h-1/2 p-4 overflow-y-auto">
                 <ResultsDisplay result={result} />
