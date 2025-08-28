@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { OptimizationResult, Vehicle, Demand, RouteInfo, OptimizationConfig } from '@/lib/data';
 import { CITIES } from '@/lib/data';
 import { explainRouteAssignments } from '@/ai/flows/explain-route-assignments';
+import { getWeather } from '@/services/weather';
 
 const FormSchema = z.object({
   city: z.string(),
@@ -139,7 +140,7 @@ export async function runOptimization(
     } = validatedFields.data;
 
     // 1. Determine map center
-    const mapCenter = CITIES[city || 'San Francisco'];
+    const mapCenter = CITIES[city] || { lat: 20.5937, lng: 78.9629 }; // Default to India center
 
     // 2. Parse vehicles and demands
     const vehicleInputs = JSON.parse(vehicleData) as {address: string, position: {lat: number, lng: number}}[];
@@ -209,21 +210,23 @@ export async function runOptimization(
     }
     
     // 4. Calculate routes and ETAs
-     for (const vehicle of vehicles) {
+    let weatherSummary = "Not considered.";
+    for (const vehicle of vehicles) {
         const assigned = vehicleAssignments[vehicle.id];
         if (assigned.length > 0) {
             const origin = vehicle.position;
-            // The actual destination for directions is the last demand point
-            const destination = assigned[assigned.length-1].position;
-            // Waypoints are all demand points in between
+            const destination = assigned[assigned.length - 1].position;
             const waypoints = assigned.slice(0, -1).map(d => d.position);
 
             const directions = await getDirections(origin, destination, waypoints, useTraffic);
             
-            // Apply weather delay if toggled
             let etaSeconds = useTraffic ? directions.duration_in_traffic : directions.duration;
+            
+            // Apply weather delay if toggled
             if (useWeather) {
-                etaSeconds *= 1.25; // Add 25% delay for weather
+                const weatherData = await getWeather(destination); // Check weather at destination
+                etaSeconds *= weatherData.delayFactor;
+                weatherSummary = weatherData.summary; // Use the same weather for the whole explanation
             }
 
 
@@ -250,7 +253,7 @@ export async function runOptimization(
       )
       .join('\n');
     const idleSummary = idleVehicles.length > 0 ? `\n\nIdle vehicles: ${idleVehicles.map((v) => `${v.id} at ${v.address}`).join(', ')}.` : '';
-    const configSummary = `\n\nConfiguration: Traffic simulation (${useTraffic ? 'ON' : 'OFF'}), Weather effects (${useWeather ? 'ON' : 'OFF'})`;
+    const configSummary = `\n\nConfiguration: Traffic simulation is ${useTraffic ? 'ON' : 'OFF'}. Weather forecast is ${useWeather ? weatherSummary : 'OFF'}.`;
     
     const explanationInput = `${assignmentSummary}${idleSummary}${configSummary}`;
     const aiResult = await explainRouteAssignments({ vehicleAssignments: explanationInput });

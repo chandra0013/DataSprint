@@ -14,7 +14,7 @@ import {z} from 'genkit';
 const ExplainRouteAssignmentsInputSchema = z.object({
   vehicleAssignments: z
     .string()
-    .describe('A description of vehicle assignments and routes.'),
+    .describe('A description of vehicle assignments and routes, including traffic and weather conditions.'),
 });
 export type ExplainRouteAssignmentsInput = z.infer<typeof ExplainRouteAssignmentsInputSchema>;
 
@@ -33,9 +33,9 @@ const prompt = ai.definePrompt({
   output: {schema: ExplainRouteAssignmentsOutputSchema},
   prompt: `You are an AI assistant that provides clear, concise explanations for vehicle assignments and route choices in a fleet optimization system. Your primary goal is to explain *why* the given assignments were made, focusing on efficiency and logic.
 
-  Given the following information about vehicle assignments and routes, explain the reasoning behind the choices in a human-readable format. For instance, mention that vehicles were assigned to the nearest available demand points to minimize travel time.
+  Given the following information about vehicle assignments, routes, and conditions, explain the reasoning behind the choices in a human-readable format. For instance, mention that vehicles were assigned to the nearest available demand points to minimize travel time. Also, explicitly mention how the simulation settings for live traffic and weather have impacted the route durations.
 
-  Vehicle Assignments and Routes: {{{vehicleAssignments}}}`,
+  Vehicle Assignments, Routes, and Conditions: {{{vehicleAssignments}}}`,
 });
 
 const explainRouteAssignmentsFlow = ai.defineFlow(

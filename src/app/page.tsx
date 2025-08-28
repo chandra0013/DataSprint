@@ -1,4 +1,3 @@
-
 // @ts-nocheck
 "use client";
 
@@ -261,7 +260,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
   const hasSimulationRun = result?.routes?.length > 0 || result?.idleVehicles?.length > 0;
 
   return (
-    <div className="h-full relative">
+    <div className="h-full w-full" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       {isPending && (
           <div className="absolute inset-0 bg-background/50 flex items-center justify-center z-10">
             <Loader2 className="animate-spin h-8 w-8"/>
@@ -774,20 +773,22 @@ export default function Home() {
   return (
     <div className="h-screen w-screen flex flex-col bg-background">
       <Header onBack={() => setAppState('selecting_mode')} />
-      <main className="flex-grow flex pt-16 h-[calc(100vh-4rem)]">
-        <form action={formAction} className="w-full md:w-1/3 xl:w-1/4 p-4 h-full">
-           <FleetForm 
-             isPending={isPending}
-             city={city}
-             setCity={setCity}
-             vehicles={vehicles}
-             setVehicles={setVehicles}
-             demands={demands}
-             setDemands={setDemands}
+      <main className="flex-grow flex pt-16 h-full w-full overflow-hidden">
+        <div className="w-full md:w-1/3 xl:w-1/4 p-4 h-full overflow-y-auto">
+          <form action={formAction} className="h-full">
+            <FleetForm 
+              isPending={isPending}
+              city={city}
+              setCity={setCity}
+              vehicles={vehicles}
+              setVehicles={setVehicles}
+              demands={demands}
+              setDemands={setDemands}
             />
-        </form>
+          </form>
+        </div>
         <div className="w-full md:w-2/3 xl:w-3/4 h-full flex flex-col">
-            <div className="flex-grow h-1/2">
+            <div className="flex-grow h-1/2 relative">
                 <MapView 
                   city={city.name}
                   mapCenter={city.center}
