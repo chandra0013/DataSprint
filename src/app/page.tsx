@@ -184,12 +184,18 @@ const AnimatedVehicle = ({ route, color, index }) => {
 };
 
 
-const MapView = ({ city, vehicles, demands, result, isPending }) => {
-    const mapRef = useRef(null);
-    const mapCenter = CITIES[city];
+const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
+    const map = useMap();
 
     useEffect(() => {
-        if (mapRef.current) {
+        if (map && mapCenter) {
+            map.setCenter(mapCenter);
+            map.setZoom(12);
+        }
+    }, [map, mapCenter]);
+
+    useEffect(() => {
+        if (map) {
             const bounds = new google.maps.LatLngBounds();
             let hasPoints = false;
 
@@ -211,13 +217,13 @@ const MapView = ({ city, vehicles, demands, result, isPending }) => {
             }
 
             if (hasPoints) {
-                mapRef.current.fitBounds(bounds);
-            } else {
-                mapRef.current.setCenter(mapCenter);
-                mapRef.current.setZoom(12);
+                map.fitBounds(bounds);
+            } else if(mapCenter) {
+                map.setCenter(mapCenter);
+                map.setZoom(12);
             }
         }
-    }, [city, vehicles, demands, result, mapCenter]);
+    }, [city, vehicles, demands, result, mapCenter, map]);
 
   const mapOptions = {
     mapId: "fleet-map",
@@ -256,7 +262,7 @@ const MapView = ({ city, vehicles, demands, result, isPending }) => {
             <Loader2 className="animate-spin h-8 w-8"/>
           </div>
       )}
-      <Map {...mapOptions} ref={mapRef}>
+      <Map {...mapOptions}>
          {/* Routes and Animated Vehicles (Post-Simulation) */}
         {hasSimulationRun && result?.routes?.map((route, idx) => {
             const color = vehicleColors[idx % vehicleColors.length];
@@ -423,7 +429,7 @@ const ResultsDisplay = ({ result }) => {
 // ### AUTOCOMPLETE INPUT #####
 // ############################
 
-const AddressAutocompleteInput = ({ onPlaceSelect, placeholder, className, city }) => {
+const AddressAutocompleteInput = ({ onPlaceSelect, placeholder, className, country }) => {
     const places = useMapsLibrary('places');
     const inputRef = useRef(null);
     const [autocomplete, setAutocomplete] = useState(null);
@@ -431,19 +437,13 @@ const AddressAutocompleteInput = ({ onPlaceSelect, placeholder, className, city 
 
     useEffect(() => {
         if (places && map && inputRef.current && !autocomplete) {
-            const cityBounds = new google.maps.LatLngBounds(
-              new google.maps.LatLng(CITIES[city].lat - 0.5, CITIES[city].lng - 0.5),
-              new google.maps.LatLng(CITIES[city].lat + 0.5, CITIES[city].lng + 0.5)
-            );
-
             const newAutocomplete = new places.Autocomplete(inputRef.current, {
                 fields: ["geometry.location", "formatted_address"],
-                bounds: cityBounds,
-                strictBounds: false,
+                componentRestrictions: country ? { country } : undefined,
             });
             setAutocomplete(newAutocomplete);
         }
-    }, [places, autocomplete, map, city]);
+    }, [places, autocomplete, map, country]);
 
     useEffect(() => {
         if (autocomplete) {
@@ -495,6 +495,12 @@ const FleetForm = ({ isPending, city, setCity, vehicles, setVehicles, demands, s
         setNewDemandParcels(1);
     };
 
+    const handleCitySelect = (place) => {
+        const newCity = place.formatted_address;
+        const newCenter = place.geometry.location.toJSON();
+        setCity({ name: newCity, center: newCenter });
+    }
+
     return (
         <Card className="h-full flex flex-col bg-background/30 border-border/20 shadow-xl">
             <CardHeader>
@@ -502,7 +508,7 @@ const FleetForm = ({ isPending, city, setCity, vehicles, setVehicles, demands, s
                 <CardDescription>Input your fleet and demand data to generate an optimized plan.</CardDescription>
             </CardHeader>
             <CardContent className="flex-grow overflow-y-auto pr-2 space-y-6">
-                <input type="hidden" name="city" value={city} />
+                <input type="hidden" name="city" value={city.name} />
                 <input type="hidden" name="vehicles" value={JSON.stringify(vehicles)} />
                 <input type="hidden" name="demands" value={JSON.stringify(demands)} />
                 <input type="hidden" name="useTraffic" value={useTraffic} />
@@ -510,16 +516,12 @@ const FleetForm = ({ isPending, city, setCity, vehicles, setVehicles, demands, s
                 
                 <div className="space-y-2">
                     <Label htmlFor="city">Map Region</Label>
-                    <Select name="city" value={city} onValueChange={setCity}>
-                        <SelectTrigger>
-                            <SelectValue placeholder="Select a city" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {Object.keys(CITIES).map(cityName => (
-                                <SelectItem key={cityName} value={cityName}>{cityName}</SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    <AddressAutocompleteInput
+                         onPlaceSelect={handleCitySelect}
+                         placeholder="Enter a city in India"
+                         className="text-sm"
+                         country="in"
+                     />
                 </div>
 
                 {/* SIMULATION OPTIONS */}
@@ -562,7 +564,7 @@ const FleetForm = ({ isPending, city, setCity, vehicles, setVehicles, demands, s
                          onPlaceSelect={handleAddVehicle}
                          placeholder="Enter vehicle start address"
                          className="text-sm"
-                         city={city}
+                         country="in"
                      />
                 </div>
 
@@ -589,7 +591,7 @@ const FleetForm = ({ isPending, city, setCity, vehicles, setVehicles, demands, s
                            onPlaceSelect={handleAddDemand}
                            placeholder="Enter delivery address"
                            className="text-sm flex-grow"
-                           city={city}
+                           country="in"
                        />
                         <Input type="number" value={newDemandParcels} onChange={e => setNewDemandParcels(Number(e.target.value))} min={1} className="w-20 text-sm"/>
                     </div>
@@ -618,7 +620,7 @@ export default function Home() {
   const [showApp, setShowApp] = useState(false);
 
   // Form state needs to be managed here to be passed to both FleetForm and MapView
-  const [city, setCity] = useState(Object.keys(CITIES)[0]);
+  const [city, setCity] = useState({ name: 'Chennai', center: CITIES['Chennai']});
   const [vehicles, setVehicles] = useState([]);
   const [demands, setDemands] = useState([]);
 
@@ -664,7 +666,8 @@ export default function Home() {
         <div className="w-full md:w-2/3 xl:w-3/4 h-full flex flex-col">
             <div className="flex-grow h-1/2">
                 <MapView 
-                  city={city}
+                  city={city.name}
+                  mapCenter={city.center}
                   vehicles={vehicles}
                   demands={demands}
                   result={result} 
