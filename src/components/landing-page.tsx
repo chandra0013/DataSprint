@@ -211,10 +211,10 @@ export function LandingPage() {
       <div className="relative min-h-screen w-full overflow-hidden animated-gradient">
         <Header/>
         <div className="container mx-auto flex h-screen flex-col items-center justify-center text-center">
-            <h1 className="text-8xl md:text-9xl font-bold font-headline text-primary-foreground tracking-tighter">
+            <h1 className="text-8xl md:text-9xl font-bold font-headline text-white tracking-tighter">
                 Fle-w
             </h1>
-            <p className="mt-2 text-lg md:text-xl text-primary-foreground/80 font-body">
+            <p className="mt-2 text-lg md:text-xl text-white/80 font-body">
                 They just fly.
             </p>
         </div>
