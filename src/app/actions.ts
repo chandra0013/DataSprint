@@ -47,6 +47,42 @@ function getDistance(pos1: { lat: number; lng: number }, pos2: { lat: number; ln
   return R * c; // in metres
 }
 
+async function getDirections(origin: any, destination: any, waypoints: any[] = []) {
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    if (!apiKey) {
+      throw new Error('Google Maps API key is missing.');
+    }
+    const waypointString = waypoints.map(wp => `via:${wp.lat},${wp.lng}`).join('|');
+    const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&waypoints=${waypointString}&key=${apiKey}`;
+
+    const response = await fetch(url);
+    const data = await response.json();
+
+    if (data.status !== 'OK') {
+        console.error('Directions API error:', data.error_message);
+        // Fallback to straight line if directions fail
+        const allPoints = [origin, ...waypoints, destination];
+        return {
+            path: allPoints,
+            distance: allPoints.reduce((dist, point, i) => {
+                if (i === 0) return 0;
+                return dist + getDistance(allPoints[i-1], point);
+            }, 0),
+            duration: 0,
+        };
+    }
+
+    const leg = data.routes[0].legs[0];
+    const path = google.maps.geometry.encoding.decodePath(data.routes[0].overview_polyline.points);
+    
+    return {
+        path: path.map(p => ({lat: p.lat(), lng: p.lng()})),
+        distance: data.routes[0].legs.reduce((acc: number, leg: any) => acc + leg.distance.value, 0),
+        duration: data.routes[0].legs.reduce((acc: number, leg: any) => acc + leg.duration.value, 0), // in seconds
+    };
+}
+
+
 export async function runOptimization(
   prevState: OptimizationResult | undefined,
   formData: FormData
@@ -148,95 +184,68 @@ export async function runOptimization(
     const assignedDemands = new Set<string>();
     const vehicleAssignments: Record<string, Demand[]> = {};
 
-    for (const vehicle of vehicles) {
-      vehicleAssignments[vehicle.id] = [];
-    }
-    
-    // Simple greedy: one demand per vehicle for unassigned vehicles first.
-    let unassignedVehicles = vehicles.filter(v => vehicleAssignments[v.id].length === 0);
-    const availableDemands = [...demands];
+    vehicles.forEach(v => vehicleAssignments[v.id] = []);
+    let availableDemands = [...demands];
 
-    while(unassignedVehicles.length > 0 && availableDemands.length > 0) {
-        let bestPair: { vehicle: Vehicle; demand: Demand; distance: number; } | null = null;
+    while (availableDemands.length > 0) {
+        let bestAssignment: { vehicle: Vehicle; demand: Demand; distance: number } | null = null;
 
-        for(const vehicle of unassignedVehicles) {
-            for(const demand of availableDemands) {
-                if (assignedDemands.has(demand.id)) continue;
+        for (const demand of availableDemands) {
+            if (assignedDemands.has(demand.id)) continue;
 
-                const distance = getDistance(vehicle.position, demand.position);
-                if (!bestPair || distance < bestPair.distance) {
-                    bestPair = { vehicle, demand, distance };
-                }
-            }
-        }
+            for (const vehicle of vehicles) {
+                // Simple capacity check
+                const currentLoad = vehicleAssignments[vehicle.id].reduce((acc, d) => acc + d.parcels, 0);
+                if (currentLoad + demand.parcels > vehicle.parcels) continue;
 
-        if (bestPair) {
-            const { vehicle, demand } = bestPair;
-            vehicleAssignments[vehicle.id].push(demand);
-            assignedDemands.add(demand.id);
-            unassignedVehicles = unassignedVehicles.filter(v => v.id !== vehicle.id);
-            const demandIndex = availableDemands.findIndex(d => d.id === demand.id);
-            if(demandIndex > -1) {
-                availableDemands.splice(demandIndex, 1);
-            }
-        } else {
-            // No more pairings possible
-            break;
-        }
-    }
+                const lastPosition = vehicleAssignments[vehicle.id].length > 0
+                    ? vehicleAssignments[vehicle.id][vehicleAssignments[vehicle.id].length - 1].position
+                    : vehicle.position;
 
-    // Assign remaining demands to the closest vehicle (that can take more)
-    for (const demand of availableDemands) {
-        if(assignedDemands.has(demand.id)) continue;
-        
-        let bestVehicle: Vehicle | null = null;
-        let bestDistance = Infinity;
-        
-        for (const vehicle of vehicles) {
-            // Simple capacity check
-            if (vehicleAssignments[vehicle.id].length < vehicle.parcels) {
-                const lastDemand = vehicleAssignments[vehicle.id][vehicleAssignments[vehicle.id].length-1];
-                const lastPosition = lastDemand ? lastDemand.position : vehicle.position;
                 const distance = getDistance(lastPosition, demand.position);
 
-                if (distance < bestDistance) {
-                    bestDistance = distance;
-                    bestVehicle = vehicle;
+                if (!bestAssignment || distance < bestAssignment.distance) {
+                    bestAssignment = { vehicle, demand, distance };
                 }
             }
         }
 
-        if (bestVehicle) {
-            vehicleAssignments[bestVehicle.id].push(demand);
+        if (bestAssignment) {
+            const { vehicle, demand } = bestAssignment;
+            vehicleAssignments[vehicle.id].push(demand);
             assignedDemands.add(demand.id);
+            availableDemands = availableDemands.filter(d => d.id !== demand.id);
+        } else {
+            // No more assignments possible (e.g., due to capacity)
+            break;
         }
     }
     
     // 4. Calculate routes and ETAs with environmental factors
-    const MOCK_SPEED_MPS = 10; // meters per second
-    for (const vehicle of vehicles) {
-        if (vehicleAssignments[vehicle.id].length > 0) {
-            const assigned = vehicleAssignments[vehicle.id];
-            const routePoints = [vehicle.position, ...assigned.map(d => d.position)];
-            let totalDistance = 0;
-            for(let i = 0; i < routePoints.length - 1; i++){
-                totalDistance += getDistance(routePoints[i], routePoints[i+1]);
-            }
+     for (const vehicle of vehicles) {
+        const assigned = vehicleAssignments[vehicle.id];
+        if (assigned.length > 0) {
+            const origin = vehicle.position;
+            const destination = assigned[assigned.length-1].position;
+            const waypoints = assigned.slice(0, assigned.length-1).map(d => d.position);
 
-            let etaMinutes = totalDistance / MOCK_SPEED_MPS / 60;
+            const directions = await getDirections(origin, destination, waypoints);
+            
+            let etaSeconds = directions.duration;
             // Apply multipliers for rain and traffic
-            if (config.rain) etaMinutes *= 1.15;
-            if (config.traffic) etaMinutes *= 1.25;
+            if (config.rain) etaSeconds *= 1.15;
+            if (config.traffic) etaSeconds *= 1.25;
 
             routes.push({
                 vehicleId: vehicle.id,
                 demands: assigned,
-                route: routePoints,
-                distance: totalDistance,
-                eta: Math.round(etaMinutes),
+                route: directions.path,
+                distance: directions.distance,
+                eta: Math.round(etaSeconds / 60),
             });
         }
     }
+
 
     const idleVehicles = vehicles.filter(v => !vehicleAssignments[v.id] || vehicleAssignments[v.id].length === 0);
 
@@ -252,6 +261,38 @@ export async function runOptimization(
     const explanationInput = `${assignmentSummary}${idleSummary}`;
     const aiResult = await explainRouteAssignments({ vehicleAssignments: explanationInput });
 
+    // Load geometry library for polyline decoding. This is a bit of a hack for the server action.
+    const google = { maps: { geometry: { encoding: {
+      decodePath: (encodedPath: string) => {
+        let index = 0, len = encodedPath.length;
+        let lat = 0, lng = 0;
+        const path = [];
+    
+        while (index < len) {
+          let b, shift = 0, result = 0;
+          do {
+            b = encodedPath.charCodeAt(index++) - 63;
+            result |= (b & 0x1f) << shift;
+            shift += 5;
+          } while (b >= 0x20);
+          const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
+          lat += dlat;
+    
+          shift = 0;
+          result = 0;
+          do {
+            b = encodedPath.charCodeAt(index++) - 63;
+            result |= (b & 0x1f) << shift;
+            shift += 5;
+          } while (b >= 0x20);
+          const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
+          lng += dlng;
+    
+          path.push({lat: lat / 1e5, lng: lng / 1e5});
+        }
+        return path.map(p => ({lat: () => p.lat, lng: () => p.lng}));
+      }
+    }}}}
 
     return {
       vehicles,
