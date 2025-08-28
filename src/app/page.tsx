@@ -235,7 +235,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
     center: mapCenter,
     zoom: 12,
     gestureHandling: "greedy",
-    disableDefaultUI: true,
+    disableDefaultUI: false,
     styles: [
         { elementType: "geometry", stylers: [{ color: "#242f3e" }] },
         { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] },
