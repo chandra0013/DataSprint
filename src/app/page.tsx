@@ -691,7 +691,7 @@ export default function Home() {
             <div 
               className="relative flex min-h-screen w-full flex-col overflow-hidden"
               style={{
-                backgroundImage: `url('https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_axvzvuaxvzvuaxvz.png?updatedAt=1756846161758')`,
+                backgroundImage: `url('https://ik.imagekit.io/ollvf7fhfm/Untitled%20design_Nero_AI_Image_Upscaler_Photo.png?updatedAt=1756848051007')`,
                 backgroundSize: 'cover',
                 backgroundPosition: 'center',
               }}
