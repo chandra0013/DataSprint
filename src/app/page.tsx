@@ -687,7 +687,7 @@ export default function Home() {
             </header>
             
             {/* Hero Section */}
-            <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden animated-gradient">
+            <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden hero-background">
                 <div className="absolute inset-0 z-0 bg-black/30"></div>
                 <div className="relative z-10 flex flex-col items-center justify-center text-center text-white px-4">
                     <h1 className="text-5xl md:text-8xl font-bold tracking-tighter" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
@@ -735,7 +735,7 @@ export default function Home() {
 
   if (appState === 'selecting_mode') {
       return (
-        <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden animated-gradient p-4">
+        <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden hero-background p-4">
              <div className="absolute inset-0 z-0 bg-black/50"></div>
              <div className="relative z-10 w-full max-w-5xl mx-auto text-white">
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
