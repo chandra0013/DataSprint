@@ -70,6 +70,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Slider } from "@/components/ui/slider";
 
 
 const initialState: OptimizationResult = {
@@ -419,6 +420,93 @@ const ResultsDisplay = ({ result }) => {
 }
 
 // ############################
+// ### SIMULATION PANEL #######
+// ############################
+
+const SimulationPanel = () => {
+  const [spikeMagnitude, setSpikeMagnitude] = useState([25]);
+
+  return (
+    <Accordion type="single" collapsible className="w-full">
+      <AccordionItem value="item-1">
+        <AccordionTrigger>
+           <div className="flex items-center gap-2">
+              <Sparkles size={16} className="text-primary" />
+              <span className="font-semibold">Demand Simulation</span>
+           </div>
+        </AccordionTrigger>
+        <AccordionContent>
+          <div className="p-4 bg-muted/20 rounded-lg space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="spike-zone">Demand Spike Zone</Label>
+                <Select>
+                  <SelectTrigger id="spike-zone">
+                    <SelectValue placeholder="Select a zone" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Zone_A">Zone A</SelectItem>
+                    <SelectItem value="Zone_B">Zone B</SelectItem>
+                    <SelectItem value="Zone_C">Zone C</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="time-window">Time Window</Label>
+                <Input id="time-window" placeholder="e.g., 09:00-10:00" />
+              </div>
+               <div className="space-y-2">
+                 <Label htmlFor="spike-magnitude">Spike Magnitude: {spikeMagnitude[0]}%</Label>
+                 <Slider id="spike-magnitude" defaultValue={[25]} max={50} step={5} onValueChange={setSpikeMagnitude} />
+              </div>
+            </div>
+            <div className="flex justify-end">
+                <Button>Run Simulation</Button>
+            </div>
+            
+            {/* Placeholder for comparison results */}
+            <div className="mt-4">
+                <h4 className="font-semibold mb-2">Simulation Comparison</h4>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Metric</TableHead>
+                            <TableHead>Before Simulation</TableHead>
+                            <TableHead>After Simulation</TableHead>
+                            <TableHead>Impact</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        <TableRow style={{paddingBottom: '15px'}}>
+                            <TableCell>Avg. Wait Time</TableCell>
+                            <TableCell>8 min</TableCell>
+                            <TableCell>12 min</TableCell>
+                            <TableCell className="text-red-400">+4 min</TableCell>
+                        </TableRow>
+                         <TableRow style={{paddingBottom: '15px'}}>
+                            <TableCell>Utilization</TableCell>
+                            <TableCell>72%</TableCell>
+                            <TableCell>85%</TableCell>
+                            <TableCell className="text-green-400">+13%</TableCell>
+                        </TableRow>
+                         <TableRow style={{paddingBottom: '15px'}}>
+                            <TableCell>Projected Profit</TableCell>
+                            <TableCell>₹1,52,000</TableCell>
+                            <TableCell>₹1,45,000</TableCell>
+                            <TableCell className="text-red-400">-₹7,000</TableCell>
+                        </TableRow>
+                    </TableBody>
+                </Table>
+            </div>
+          </div>
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  );
+};
+
+
+// ############################
 // ### DISPATCH CONTROLLER ####
 // ############################
 
@@ -734,8 +822,8 @@ export default function Home() {
             </div>
 
             {/* Column 2: Map and Results */}
-            <div className="lg:col-span-2 h-full grid grid-rows-2 gap-4">
-                 <div className="row-span-1 relative bg-muted/30 rounded-lg overflow-hidden">
+            <div className="lg:col-span-2 h-full flex flex-col gap-4">
+                 <div className="flex-grow relative bg-muted/30 rounded-lg overflow-hidden">
                     <MapView 
                         city={city.name}
                         mapCenter={city.center}
@@ -746,8 +834,11 @@ export default function Home() {
                         useTraffic={useTraffic}
                     />
                 </div>
-                <div className="row-span-1 overflow-y-auto">
+                <div className="flex-shrink-0 overflow-y-auto">
                     <ResultsDisplay result={result} />
+                    <div className="mt-4">
+                        <SimulationPanel />
+                    </div>
                 </div>
             </div>
         </form>
