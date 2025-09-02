@@ -672,7 +672,7 @@ export default function Home() {
       return (
         <div className="bg-background text-white">
             {/* Header */}
-            <header className="fixed top-0 z-50 w-full bg-background/50 backdrop-blur-sm">
+            <header className="fixed top-0 z-50 w-full bg-transparent">
                 <div className="container flex h-16 max-w-6xl items-center px-4 mx-auto">
                     <div className="flex items-center gap-2">
                         <Bot className="h-8 w-8 text-primary" />
@@ -687,8 +687,15 @@ export default function Home() {
             </header>
             
             {/* Hero Section */}
-            <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden hero-background">
-                <div className="absolute inset-0 z-0 bg-black/30"></div>
+            <div 
+              className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden"
+              style={{
+                backgroundImage: `url('https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_axvzvuaxvzvuaxvz.png?updatedAt=1756846161758')`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }}
+            >
+                <div className="absolute inset-0 z-0 bg-black/40"></div>
                 <div className="relative z-10 flex flex-col items-center justify-center text-center text-white px-4">
                     <h1 className="text-5xl md:text-8xl font-bold tracking-tighter" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
                     <p className="mt-4 text-xl md:text-2xl font-light max-w-2xl" style={{fontFamily: "'Inter', sans-serif"}}>Seamless, Smart, Real-Time.</p>
