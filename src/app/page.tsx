@@ -375,7 +375,7 @@ const ResultsDisplay = ({ result }) => {
     const recommendations = result.routes.map(r => ({
         vehicleId: r.vehicleId,
         currentZone: result.vehicles.find(v => v.id === r.vehicleId)?.assignedZone || 'N/A',
-        recommendedZone: r.demands.length > 0 ? r.demands[0].zone : 'N/A',
+        recommendedZone: r.summary.split('Zone ')[1]?.split(' ')[0] || 'N/A',
         utilizationChange: `+${Math.floor(Math.random() * 20) + 5}%` // Mock change
     }));
 
@@ -459,6 +459,9 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
             { id: 'D001', pickup: { lat: 13.09, lng: 80.28 }, drop: { lat: 13.1, lng: 80.29 }, passengers: 1, priority: 'high', zone: 'Zone_A', parcels: 1, position: { lat: 13.09, lng: 80.28 } },
             { id: 'D002', pickup: { lat: 13.05, lng: 80.26 }, drop: { lat: 13.04, lng: 80.24 }, passengers: 1, priority: 'medium', zone: 'Zone_A', parcels: 1, position: { lat: 13.05, lng: 80.26 } },
             { id: 'D003', pickup: { lat: 12.99, lng: 80.23 }, drop: { lat: 12.98, lng: 80.21 }, passengers: 1, priority: 'low', zone: 'Zone_B', parcels: 1, position: { lat: 12.99, lng: 80.23 } },
+            { id: 'D004', pickup: { lat: 12.96, lng: 80.21 }, drop: { lat: 12.95, lng: 80.20 }, passengers: 1, priority: 'high', zone: 'Zone_C', parcels: 1, position: { lat: 12.96, lng: 80.21 } },
+            { id: 'D005', pickup: { lat: 12.95, lng: 80.22 }, drop: { lat: 12.94, lng: 80.23 }, passengers: 1, priority: 'high', zone: 'Zone_C', parcels: 1, position: { lat: 12.95, lng: 80.22 } },
+            { id: 'D006', pickup: { lat: 12.94, lng: 80.21 }, drop: { lat: 12.93, lng: 80.20 }, passengers: 1, priority: 'high', zone: 'Zone_C', parcels: 1, position: { lat: 12.94, lng: 80.21 } },
         ];
         setDemands(mockDemands);
 
