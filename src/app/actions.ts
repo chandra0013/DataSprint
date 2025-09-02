@@ -143,7 +143,7 @@ export async function runOptimization(
     const mapCenter = CITIES[city] || { lat: 20.5937, lng: 78.9629 }; // Default to India center
 
     // 2. Parse vehicles and demands
-    const vehicleInputs = JSON.parse(vehicleData) as {address: string, position: {lat: number, lng: number}}[];
+    const vehicleInputs = JSON.parse(vehicleData) as Vehicle[];
     if (vehicleInputs.length === 0) {
         return {
             ...prevState!,
@@ -151,13 +151,11 @@ export async function runOptimization(
         }
     }
     const vehicles: Vehicle[] = vehicleInputs.map((data, i) => ({
-        id: `V${i + 1}`,
-        address: data.address,
-        parcels: 10, // Default capacity
-        position: data.position,
+        ...data,
+        id: data.id || `V${i + 1}`,
     }));
     
-    const demandInputs = JSON.parse(demandData) as {address: string, parcels: number, position: {lat: number, lng: number}}[];
+    const demandInputs = JSON.parse(demandData) as Demand[];
     if (demandInputs.length === 0) {
         return {
             ...prevState!,
@@ -165,12 +163,12 @@ export async function runOptimization(
         }
     }
     const demands: Demand[] = demandInputs.map((data, i) => ({
-        id: `D${i + 1}`,
-        ...data
+        ...data,
+        id: data.id || `D${i + 1}`,
     }));
 
-    // 3. Run Greedy Optimization Algorithm
-    const routes: RouteInfo[] = [];
+    // 3. Run Greedy Optimization Algorithm (Now re-allocation)
+    const routes: RouteInfo[] = []; // This will represent re-allocation moves
     const assignedDemands = new Set<string>();
     const vehicleAssignments: Record<string, Demand[]> = {};
 
@@ -184,8 +182,9 @@ export async function runOptimization(
             if (assignedDemands.has(demand.id)) continue;
 
             for (const vehicle of vehicles) {
-                const currentLoad = vehicleAssignments[vehicle.id].reduce((acc, d) => acc + d.parcels, 0);
-                if (currentLoad + demand.parcels > vehicle.parcels) continue;
+                // Using capacity instead of parcels
+                const currentLoad = vehicleAssignments[vehicle.id].reduce((acc, d) => acc + (d.parcels || 1), 0);
+                if (currentLoad + (demand.parcels || 1) > vehicle.capacity) continue;
 
                 const lastPosition = vehicleAssignments[vehicle.id].length > 0
                     ? vehicleAssignments[vehicle.id][vehicleAssignments[vehicle.id].length - 1].position
@@ -209,7 +208,7 @@ export async function runOptimization(
         }
     }
     
-    // 4. Calculate routes and ETAs
+    // 4. Calculate routes and ETAs for re-allocations
     let weatherSummary = "Not considered.";
     for (const vehicle of vehicles) {
         const assigned = vehicleAssignments[vehicle.id];
@@ -249,10 +248,10 @@ export async function runOptimization(
     const assignmentSummary = routes
       .map(
         (r) =>
-          `Vehicle ${r.vehicleId} is assigned to ${r.demands.length} demand(s) at locations: ${r.demands.map((d) => d.address).join(' -> ')}. Estimated route time: ${r.eta} minutes.`
+          `Vehicle ${r.vehicleId} is assigned to ${r.demands.length} demand(s). Recommended route summary: ${r.summary}. Estimated route time: ${r.eta} minutes.`
       )
       .join('\n');
-    const idleSummary = idleVehicles.length > 0 ? `\n\nIdle vehicles: ${idleVehicles.map((v) => `${v.id} at ${v.address}`).join(', ')}.` : '';
+    const idleSummary = idleVehicles.length > 0 ? `\n\nIdle vehicles: ${idleVehicles.map((v) => `${v.id} in zone ${v.assignedZone}`).join(', ')}.` : '';
     const configSummary = `\n\nConfiguration: Traffic simulation is ${useTraffic ? 'ON' : 'OFF'}. Weather forecast is ${useWeather ? weatherSummary : 'OFF'}.`;
     
     const explanationInput = `${assignmentSummary}${idleSummary}${configSummary}`;

@@ -1,15 +1,21 @@
 export type Vehicle = {
   id: string;
-  address: string;
-  parcels: number; // Represents capacity or current load
   position: { lat: number; lng: number };
+  status: 'idle' | 'busy' | 'reallocating';
+  capacity: number;
+  fuelLevel: number; // as a percentage, e.g., 85
+  assignedZone: string;
 };
 
 export type Demand = {
   id: string;
-  address: string;
-  parcels: number;
   position: { lat: number; lng: number };
+  pickup: { lat: number; lng: number };
+  drop: { lat: number; lng: number };
+  passengers: number;
+  priority: 'low' | 'medium' | 'high';
+  zone: string;
+  parcels: number; // for delivery mode
 };
 
 export type RouteLeg = {

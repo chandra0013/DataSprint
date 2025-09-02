@@ -1,5 +1,3 @@
-
-
 // @ts-nocheck
 "use client";
 
@@ -196,8 +194,18 @@ const AnimatedVehicle = ({ route, color, index }) => {
   );
 };
 
+const TrafficLayerEffect = () => {
+  const map = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const trafficLayer = new google.maps.TrafficLayer();
+    trafficLayer.setMap(map);
+    return () => trafficLayer.setMap(null);
+  }, [map]);
+  return null;
+};
 
-const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
+const MapView = ({ city, vehicles, demands, result, isPending, useTraffic, mapCenter }) => {
     const map = useMap();
 
     useEffect(() => {
@@ -267,9 +275,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
   }
 
   const hasSimulationRun = result?.routes?.length > 0 || result?.idleVehicles?.length > 0;
-
-  // For new layout: show initial vehicle/demand markers from props if they exist
-  const showInitialMarkers = !hasSimulationRun && vehicles.length > 0;
+  const showInitialMarkers = !hasSimulationRun && (vehicles.length > 0 || demands.length > 0);
 
   return (
     <div className="h-full w-full" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
@@ -279,6 +285,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
           </div>
       )}
       <Map {...mapOptions}>
+        {useTraffic && <TrafficLayerEffect />}
          {/* Routes and Animated Vehicles (Post-Simulation) */}
         {hasSimulationRun && result?.routes?.map((route, idx) => {
             const color = vehicleColors[idx % vehicleColors.length];
@@ -291,10 +298,13 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
                     strokeWeight={6}
                     geodesic={true}
                 />
-                <AdvancedMarker position={route.route[0]}>
-                   <div className="h-4 w-4 rounded-full" style={{backgroundColor: color}}/>
-                </AdvancedMarker>
-
+                 {/* Demand markers for this route */}
+                {route.demands.map((d, i) => (
+                    <AdvancedMarker key={`demand-${d.id}`} position={d.position} title={`Demand: ${d.id}`}>
+                       <Package style={{color}} />
+                    </AdvancedMarker>
+                ))}
+                <AnimatedVehicle route={route} color={color} index={idx} />
               </React.Fragment>
             )
         })}
@@ -308,7 +318,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
                       position={v.position}
                       title={`Vehicle: ${v.id}`}
                   >
-                     <div className="h-3 w-3 rounded-full bg-green-500" title={`Vehicle ${v.id} (Idle)`} />
+                     <div className="h-3 w-3 rounded-full bg-green-500" title={`Vehicle ${v.id} (Status: ${v.status})`} />
                   </AdvancedMarker>
               ))}
               {demands.map((d, i) => (
@@ -333,7 +343,7 @@ const MapView = ({ city, vehicles, demands, result, isPending, mapCenter }) => {
 // ############################
 
 const StatCard = ({ title, value, change, isPositive }) => (
-  <Card className="bg-muted/30">
+  <Card className="bg-muted/30" style={{margin: '0 7.5px'}}>
     <CardHeader className="p-4 pb-2">
       <CardDescription>{title}</CardDescription>
       <CardTitle className="text-2xl">{value}</CardTitle>
@@ -362,12 +372,12 @@ const ResultsDisplay = ({ result }) => {
         )
     }
 
-    // MOCK DATA for new layout
-    const recommendations = [
-      { vehicleId: 'V001', currentZone: 'Zone_A', recommendedZone: 'Zone_B', utilizationChange: '+20%' },
-      { vehicleId: 'V005', currentZone: 'Zone_C', recommendedZone: 'Zone_B', utilizationChange: '+15%' },
-      { vehicleId: 'V012', currentZone: 'Zone_A', recommendedZone: 'Zone_C', utilizationChange: '+12%' },
-    ];
+    const recommendations = result.routes.map(r => ({
+        vehicleId: r.vehicleId,
+        currentZone: result.vehicles.find(v => v.id === r.vehicleId)?.assignedZone || 'N/A',
+        recommendedZone: r.demands.length > 0 ? r.demands[0].zone : 'N/A',
+        utilizationChange: `+${Math.floor(Math.random() * 20) + 5}%` // Mock change
+    }));
 
 
     return (
@@ -399,7 +409,7 @@ const ResultsDisplay = ({ result }) => {
               </Table>
             </CardContent>
           </Card>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-0 mx-[-7.5px]">
               <StatCard title="Avg. Utilization" value="72%" change="+18% vs. Before" isPositive={true}/>
               <StatCard title="Avg. Wait Time" value="8 min" change="-5 min vs. Before" isPositive={true}/>
               <StatCard title="Projected Profit" value="₹1,52,000" change="+₹32,000 vs. Before" isPositive={true}/>
@@ -412,9 +422,8 @@ const ResultsDisplay = ({ result }) => {
 // ### DISPATCH CONTROLLER ####
 // ############################
 
-const DispatchController = ({ isPending, setVehicles, setDemands }) => {
-    const [useTraffic, setUseTraffic] = useState(true);
-    const [useWeather, setUseWeather] = useState(false);
+const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic, setUseWeather, useTraffic, useWeather }) => {
+    const { toast } = useToast();
     const [fleetFile, setFleetFile] = useState(null);
     const [demandFile, setDemandFile] = useState(null);
 
@@ -426,19 +435,34 @@ const DispatchController = ({ isPending, setVehicles, setDemands }) => {
         }
     }
     
-    // Mock data loading
+    // Mock data loading from CSVs
     const handleLoadData = () => {
-        // In a real app, you'd parse CSVs here.
-        // For now, we'll use mock data to demonstrate the map.
-        setVehicles([
-          { id: 'V1', address: 'Mock Vehicle 1', parcels: 10, position: { lat: 13.08, lng: 80.27 } },
-          { id: 'V2', address: 'Mock Vehicle 2', parcels: 10, position: { lat: 13.06, lng: 80.25 } },
-        ]);
-        setDemands([
-          { id: 'D1', address: 'Mock Demand 1', parcels: 2, position: { lat: 13.09, lng: 80.28 } },
-          { id: 'D2', address: 'Mock Demand 2', parcels: 3, position: { lat: 13.05, lng: 80.26 } },
-        ]);
-        toast({ title: "Mock Data Loaded", description: "Vehicle and demand points are now visible." });
+        if (!fleetFile || !demandFile) {
+            toast({
+                variant: 'destructive',
+                title: "Files Missing",
+                description: "Please upload both Fleet and Demand CSV files."
+            });
+            return;
+        }
+
+        // Mock parsing fleet data
+        const mockVehicles = [
+            { id: 'V001', position: { lat: 13.08, lng: 80.27 }, status: 'idle', capacity: 10, fuelLevel: 85, assignedZone: 'Zone_A' },
+            { id: 'V002', position: { lat: 13.06, lng: 80.25 }, status: 'idle', capacity: 10, fuelLevel: 95, assignedZone: 'Zone_A' },
+            { id: 'V003', position: { lat: 12.97, lng: 80.22 }, status: 'idle', capacity: 15, fuelLevel: 70, assignedZone: 'Zone_B' },
+        ];
+        setVehicles(mockVehicles);
+
+        // Mock parsing demand data
+        const mockDemands = [
+            { id: 'D001', pickup: { lat: 13.09, lng: 80.28 }, drop: { lat: 13.1, lng: 80.29 }, passengers: 1, priority: 'high', zone: 'Zone_A', parcels: 1, position: { lat: 13.09, lng: 80.28 } },
+            { id: 'D002', pickup: { lat: 13.05, lng: 80.26 }, drop: { lat: 13.04, lng: 80.24 }, passengers: 1, priority: 'medium', zone: 'Zone_A', parcels: 1, position: { lat: 13.05, lng: 80.26 } },
+            { id: 'D003', pickup: { lat: 12.99, lng: 80.23 }, drop: { lat: 12.98, lng: 80.21 }, passengers: 1, priority: 'low', zone: 'Zone_B', parcels: 1, position: { lat: 12.99, lng: 80.23 } },
+        ];
+        setDemands(mockDemands);
+
+        toast({ title: "Mock Data Loaded", description: "Vehicle and demand points are now visible on the map." });
     }
 
     return (
@@ -545,6 +569,8 @@ export default function Home() {
   const [city, setCity] = useState({ name: 'Chennai', center: CITIES['Chennai']});
   const [vehicles, setVehicles] = useState([]);
   const [demands, setDemands] = useState([]);
+  const [useTraffic, setUseTraffic] = useState(true);
+  const [useWeather, setUseWeather] = useState(false);
 
 
   useEffect(() => {
@@ -685,12 +711,22 @@ export default function Home() {
       <Header onBack={() => setAppState('selecting_mode')} />
       <main className="flex-grow pt-16 h-full w-full overflow-hidden">
         <form action={formAction} className="grid grid-cols-1 lg:grid-cols-3 h-full w-full gap-4 p-4">
+            <input type="hidden" name="city" value={city.name} />
+            <input type="hidden" name="vehicles" value={JSON.stringify(vehicles)} />
+            <input type="hidden" name="demands" value={JSON.stringify(demands)} />
+            <input type="hidden" name="useTraffic" value={useTraffic.toString()} />
+            <input type="hidden" name="useWeather" value={useWeather.toString()} />
+
             {/* Column 1: Dispatch Controller */}
             <div className="lg:col-span-1 h-full">
                  <DispatchController 
                     isPending={isPending}
                     setVehicles={setVehicles}
                     setDemands={setDemands}
+                    useTraffic={useTraffic}
+                    setUseTraffic={setUseTraffic}
+                    useWeather={useWeather}
+                    setUseWeather={setUseWeather}
                  />
             </div>
 
@@ -704,6 +740,7 @@ export default function Home() {
                         demands={demands}
                         result={result} 
                         isPending={isPending} 
+                        useTraffic={useTraffic}
                     />
                 </div>
                 <div className="row-span-1 overflow-y-auto">
@@ -715,5 +752,3 @@ export default function Home() {
     </div>
   );
 }
-
-    
