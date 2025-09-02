@@ -691,7 +691,7 @@ export default function Home() {
                 <div className="absolute inset-0 z-0 bg-black/30"></div>
                 <div className="relative z-10 flex flex-col items-center justify-center text-center text-white px-4">
                     <h1 className="text-5xl md:text-8xl font-bold tracking-tighter" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
-                    <p className="mt-4 text-xl md:text-2xl font-light max-w-2xl" style={{fontFamily: "'Inter', sans-serif"}}>Revolutionizing Fleet Operations—Seamless, Smart, Real-Time.</p>
+                    <p className="mt-4 text-xl md:text-2xl font-light max-w-2xl" style={{fontFamily: "'Inter', sans-serif"}}>Seamless, Smart, Real-Time.</p>
                     <Button onClick={() => setAppState('selecting_mode')} size="lg" className="mt-12">Get Started</Button>
                 </div>
             </div>
