@@ -167,92 +167,90 @@ export async function runOptimization(
         id: data.id || `D${i + 1}`,
     }));
 
-    // 3. Run Greedy Optimization Algorithm (Now re-allocation)
-    const routes: RouteInfo[] = []; // This will represent re-allocation moves
-    const assignedDemands = new Set<string>();
-    const vehicleAssignments: Record<string, Demand[]> = {};
+    // 3. Dynamic Vehicle Reallocation Algorithm
+    const routes: RouteInfo[] = [];
+    const idleVehicles = vehicles.filter(v => v.status === 'idle' && v.fuelLevel > 50);
 
-    vehicles.forEach(v => vehicleAssignments[v.id] = []);
-    let availableDemands = [...demands];
+    // Calculate demand hotspots
+    const demandByZone: Record<string, Demand[]> = demands.reduce((acc, d) => {
+        acc[d.zone] = acc[d.zone] || [];
+        acc[d.zone].push(d);
+        return acc;
+    }, {});
+    
+    // Sort zones by demand count
+    const sortedZones = Object.keys(demandByZone).sort((a, b) => demandByZone[b].length - demandByZone[a].length);
+    
+    // Find zone centers
+    const zoneCenters: Record<string, { lat: number, lng: number }> = {};
+    for (const zone of sortedZones) {
+        const zoneDemands = demandByZone[zone];
+        const avgLat = zoneDemands.reduce((sum, d) => sum + d.position.lat, 0) / zoneDemands.length;
+        const avgLng = zoneDemands.reduce((sum, d) => sum + d.position.lng, 0) / zoneDemands.length;
+        zoneCenters[zone] = { lat: avgLat, lng: avgLng };
+    }
 
-    while (availableDemands.length > 0) {
-        let bestAssignment: { vehicle: Vehicle; demand: Demand; distance: number } | null = null;
+    const reallocatedVehicleIds = new Set<string>();
 
-        for (const demand of availableDemands) {
-            if (assignedDemands.has(demand.id)) continue;
+    for (const zone of sortedZones) {
+        const targetDemandCount = demandByZone[zone].length;
+        const vehiclesInZone = vehicles.filter(v => v.assignedZone === zone).length;
+        
+        // Simple logic: if a zone has high demand and not enough vehicles, find the best one to send.
+        // A more complex model would use a demand-to-vehicle ratio.
+        if (targetDemandCount > vehiclesInZone) {
+            let bestVehicleForReallocation: { vehicle: Vehicle, directions: any, eta: number } | null = null;
+            
+            for (const vehicle of idleVehicles) {
+                 if (reallocatedVehicleIds.has(vehicle.id)) continue; // Already reallocated
+                 if (vehicle.assignedZone === zone) continue; // Already in the target zone
 
-            for (const vehicle of vehicles) {
-                // Using capacity instead of parcels
-                const currentLoad = vehicleAssignments[vehicle.id].reduce((acc, d) => acc + (d.parcels || 1), 0);
-                if (currentLoad + (demand.parcels || 1) > vehicle.capacity) continue;
-
-                const lastPosition = vehicleAssignments[vehicle.id].length > 0
-                    ? vehicleAssignments[vehicle.id][vehicleAssignments[vehicle.id].length - 1].position
-                    : vehicle.position;
-
-                const distance = getDistance(lastPosition, demand.position);
-
-                if (!bestAssignment || distance < bestAssignment.distance) {
-                    bestAssignment = { vehicle, demand, distance };
+                const directions = await getDirections(vehicle.position, zoneCenters[zone], [], useTraffic);
+                let etaSeconds = useTraffic ? directions.duration_in_traffic : directions.duration;
+                
+                if (!bestVehicleForReallocation || etaSeconds < bestVehicleForReallocation.eta) {
+                    bestVehicleForReallocation = { vehicle, directions, eta: etaSeconds };
                 }
             }
-        }
 
-        if (bestAssignment) {
-            const { vehicle, demand } = bestAssignment;
-            vehicleAssignments[vehicle.id].push(demand);
-            assignedDemands.add(demand.id);
-            availableDemands = availableDemands.filter(d => d.id !== demand.id);
-        } else {
-            break; // No more assignments possible
+            if (bestVehicleForReallocation) {
+                const { vehicle, directions } = bestVehicleForReallocation;
+                let etaSeconds = bestVehicleForReallocation.eta;
+
+                 let weatherSummary = "Not considered.";
+                 if (useWeather) {
+                    const weatherData = await getWeather(zoneCenters[zone]);
+                    etaSeconds *= weatherData.delayFactor;
+                    weatherSummary = weatherData.summary;
+                }
+                
+                routes.push({
+                    vehicleId: vehicle.id,
+                    demands: [], // This is a reallocation, not a delivery route
+                    route: directions.path,
+                    distance: directions.distance,
+                    eta: Math.round(etaSeconds / 60),
+                    legs: [{ summary: `Reallocation from ${vehicle.assignedZone} to ${zone}`, distance: directions.distance, duration: `${Math.round(etaSeconds / 60)} mins` }],
+                    summary: `Reallocate to Zone ${zone} to meet high demand.`,
+                });
+                
+                reallocatedVehicleIds.add(vehicle.id);
+            }
         }
     }
     
-    // 4. Calculate routes and ETAs for re-allocations
-    let weatherSummary = "Not considered.";
-    for (const vehicle of vehicles) {
-        const assigned = vehicleAssignments[vehicle.id];
-        if (assigned.length > 0) {
-            const origin = vehicle.position;
-            const destination = assigned[assigned.length - 1].position;
-            const waypoints = assigned.slice(0, -1).map(d => d.position);
+    const finalIdleVehicles = vehicles.filter(v => !reallocatedVehicleIds.has(v.id));
 
-            const directions = await getDirections(origin, destination, waypoints, useTraffic);
-            
-            let etaSeconds = useTraffic ? directions.duration_in_traffic : directions.duration;
-            
-            // Apply weather delay if toggled
-            if (useWeather) {
-                const weatherData = await getWeather(destination); // Check weather at destination
-                etaSeconds *= weatherData.delayFactor;
-                weatherSummary = weatherData.summary; // Use the same weather for the whole explanation
-            }
-
-
-            routes.push({
-                vehicleId: vehicle.id,
-                demands: assigned,
-                route: directions.path,
-                distance: directions.distance,
-                eta: Math.round(etaSeconds / 60),
-                legs: directions.legs,
-                summary: directions.summary
-            });
-        }
-    }
-
-
-    const idleVehicles = vehicles.filter(v => !vehicleAssignments[v.id] || vehicleAssignments[v.id].length === 0);
 
     // 5. Generate AI Explanation
     const assignmentSummary = routes
       .map(
         (r) =>
-          `Vehicle ${r.vehicleId} is assigned to ${r.demands.length} demand(s). Recommended route summary: ${r.summary}. Estimated route time: ${r.eta} minutes.`
+          `Vehicle ${r.vehicleId} is recommended for reallocation. ${r.summary} Estimated travel time: ${r.eta} minutes.`
       )
       .join('\n');
-    const idleSummary = idleVehicles.length > 0 ? `\n\nIdle vehicles: ${idleVehicles.map((v) => `${v.id} in zone ${v.assignedZone}`).join(', ')}.` : '';
-    const configSummary = `\n\nConfiguration: Traffic simulation is ${useTraffic ? 'ON' : 'OFF'}. Weather forecast is ${useWeather ? weatherSummary : 'OFF'}.`;
+    const idleSummary = finalIdleVehicles.length > 0 ? `\n\nIdle vehicles not reallocated: ${finalIdleVehicles.map((v) => `${v.id} in zone ${v.assignedZone}`).join(', ')}.` : '';
+    const configSummary = `\n\nConfiguration: Traffic simulation is ${useTraffic ? 'ON' : 'OFF'}. Weather forecast is ${useWeather ? 'ON' : 'OFF'}.`;
     
     const explanationInput = `${assignmentSummary}${idleSummary}${configSummary}`;
     const aiResult = await explainRouteAssignments({ vehicleAssignments: explanationInput });
@@ -262,7 +260,7 @@ export async function runOptimization(
       vehicles,
       demands,
       routes,
-      idleVehicles,
+      idleVehicles: finalIdleVehicles,
       explanation: aiResult.explanation,
       mapCenter,
     };
