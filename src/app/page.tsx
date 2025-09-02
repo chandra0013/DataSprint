@@ -697,20 +697,20 @@ export default function Home() {
               }}
             >
                 <div className="absolute inset-0 z-0 bg-black/60"></div>
-                <div className="relative z-10 flex flex-col h-screen justify-between items-center text-white p-8">
-                    <div className="w-full max-w-4xl text-center pt-20">
+                <div className="relative z-10 flex flex-col h-screen justify-center items-center text-white p-8">
+                    <div className="w-full max-w-4xl text-center">
                       <h1 className="text-5xl md:text-8xl font-bold tracking-tighter" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
                       <p className="mt-4 text-xl md:text-2xl font-light max-w-2xl mx-auto" style={{fontFamily: "'Inter', sans-serif"}}>Seamless, Smart, Real-Time.</p>
+                       <motion.div whileHover={{ scale: 1.05 }} className="w-full flex justify-center mt-8">
+                          <Button 
+                              onClick={() => setAppState('selecting_mode')} 
+                              size="lg" 
+                              className="bg-white/10 text-white backdrop-blur-md border border-white/20 hover:bg-white/20 h-14 px-10 rounded-full text-lg font-semibold transition-all duration-300"
+                          >
+                              Get Started
+                          </Button>
+                      </motion.div>
                     </div>
-                    <motion.div whileHover={{ scale: 1.05 }} className="w-full flex justify-center">
-                        <Button 
-                            onClick={() => setAppState('selecting_mode')} 
-                            size="lg" 
-                            className="bg-white/10 text-white backdrop-blur-md border border-white/20 hover:bg-white/20 h-14 px-10 rounded-full text-lg font-semibold transition-all duration-300"
-                        >
-                            Get Started
-                        </Button>
-                    </motion.div>
                 </div>
             </div>
 
