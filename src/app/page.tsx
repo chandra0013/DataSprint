@@ -524,7 +524,38 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
         }
     }
     
-    // Mock data loading from CSVs
+    const parseCSV = (file, callback) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = e.target.result;
+        const lines = text.split('\n').filter(line => line.trim() !== '');
+        if (lines.length < 2) {
+          toast({ variant: 'destructive', title: "CSV Error", description: `File ${file.name} is empty or has no data.`});
+          return;
+        }
+        
+        const headers = lines[0].trim().split(',');
+        const data = lines.slice(1).map(line => {
+          const values = line.trim().split(',');
+          if (values.length !== headers.length) {
+            console.warn(`Skipping malformed row in ${file.name}: ${line}`);
+            return null;
+          }
+          return headers.reduce((obj, header, index) => {
+            obj[header] = values[index];
+            return obj;
+          }, {});
+        }).filter(row => row !== null); // Filter out malformed rows
+        
+        callback(data);
+      };
+      reader.onerror = () => {
+        toast({ variant: 'destructive', title: "File Read Error", description: `Could not read file ${file.name}.`});
+      };
+      reader.readAsText(file);
+    };
+
+
     const handleLoadData = () => {
         if (!fleetFile || !demandFile) {
             toast({
@@ -535,26 +566,34 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
             return;
         }
 
-        // Mock parsing fleet data
-        const mockVehicles = [
-            { id: 'V001', position: { lat: 13.08, lng: 80.27 }, status: 'idle', capacity: 10, fuelLevel: 85, assignedZone: 'Zone_A' },
-            { id: 'V002', position: { lat: 13.06, lng: 80.25 }, status: 'idle', capacity: 10, fuelLevel: 95, assignedZone: 'Zone_A' },
-            { id: 'V003', position: { lat: 12.97, lng: 80.22 }, status: 'idle', capacity: 15, fuelLevel: 70, assignedZone: 'Zone_B' },
-        ];
-        setVehicles(mockVehicles);
+        parseCSV(fleetFile, (fleetData) => {
+            const formattedVehicles = fleetData.map(row => ({
+                id: row.Vehicle_ID,
+                position: { lat: parseFloat(row.Current_Lat), lng: parseFloat(row.Current_Long) },
+                status: row.Status,
+                capacity: parseInt(row.Capacity),
+                fuelLevel: parseInt(row['Fuel_Level (%)']),
+                assignedZone: row.Assigned_Zone
+            }));
+            setVehicles(formattedVehicles);
+        });
 
-        // Mock parsing demand data
-        const mockDemands = [
-            { id: 'D001', pickup: { lat: 13.09, lng: 80.28 }, drop: { lat: 13.1, lng: 80.29 }, passengers: 1, priority: 'high', zone: 'Zone_A', parcels: 1, position: { lat: 13.09, lng: 80.28 } },
-            { id: 'D002', pickup: { lat: 13.05, lng: 80.26 }, drop: { lat: 13.04, lng: 80.24 }, passengers: 1, priority: 'medium', zone: 'Zone_A', parcels: 1, position: { lat: 13.05, lng: 80.26 } },
-            { id: 'D003', pickup: { lat: 12.99, lng: 80.23 }, drop: { lat: 12.98, lng: 80.21 }, passengers: 1, priority: 'low', zone: 'Zone_B', parcels: 1, position: { lat: 12.99, lng: 80.23 } },
-            { id: 'D004', pickup: { lat: 12.96, lng: 80.21 }, drop: { lat: 12.95, lng: 80.20 }, passengers: 1, priority: 'high', zone: 'Zone_C', parcels: 1, position: { lat: 12.96, lng: 80.21 } },
-            { id: 'D005', pickup: { lat: 12.95, lng: 80.22 }, drop: { lat: 12.94, lng: 80.23 }, passengers: 1, priority: 'high', zone: 'Zone_C', parcels: 1, position: { lat: 12.95, lng: 80.22 } },
-            { id: 'D006', pickup: { lat: 12.94, lng: 80.21 }, drop: { lat: 12.93, lng: 80.20 }, passengers: 1, priority: 'high', zone: 'Zone_C', parcels: 1, position: { lat: 12.94, lng: 80.21 } },
-        ];
-        setDemands(mockDemands);
+        parseCSV(demandFile, (demandData) => {
+            const formattedDemands = demandData.map(row => ({
+                id: row.Request_ID,
+                requestTime: row.Request_Time,
+                pickup: { lat: parseFloat(row.Pickup_Lat), lng: parseFloat(row.Pickup_Long) },
+                drop: { lat: parseFloat(row.Drop_Lat), lng: parseFloat(row.Drop_Long) },
+                // Use pickup coordinates as the main position for visualization
+                position: { lat: parseFloat(row.Pickup_Lat), lng: parseFloat(row.Pickup_Long) },
+                passengers: parseInt(row.Passengers),
+                priority: row.Priority,
+                zone: row.Zone
+            }));
+            setDemands(formattedDemands);
+        });
 
-        toast({ title: "Mock Data Loaded", description: "Vehicle and demand points are now visible on the map." });
+        toast({ title: "Data Loaded", description: "Vehicle and demand points are now visible on the map." });
     }
 
     return (
