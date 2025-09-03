@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { Toaster } from "@/components/ui/toaster";
 import './globals.css';
 import { cn } from '@/lib/utils';
-import { MapsProvider } from './maps-provider';
 import { Header } from '@/components/header';
 import { Space_Grotesk, Inter, Playfair_Display } from 'next/font/google';
 
@@ -41,9 +40,7 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Playfair+Display:wght@700&family=Source+Code+Pro:wght@400;500&display=swap" rel="stylesheet" />
       </head>
       <body className={cn('font-body antialiased', spaceGrotesk.variable, inter.variable, playfairDisplay.variable)}>
-        <MapsProvider>
-          {children}
-        </MapsProvider>
+        {children}
         <Toaster />
       </body>
     </html>

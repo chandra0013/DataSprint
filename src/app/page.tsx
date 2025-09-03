@@ -6,14 +6,6 @@
 import React, { useState, useActionState, useEffect, useMemo, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import {
-  Map,
-  AdvancedMarker,
-  Pin,
-  useMap,
-  useMapsLibrary,
-  InfoWindow
-} from "@vis.gl/react-google-maps";
-import {
   Accordion,
   AccordionContent,
   AccordionItem,
@@ -84,262 +76,11 @@ const initialState: OptimizationResult = {
   mapCenter: CITIES["New York"],
 };
 
-const vehicleColors = [
-  "#4285F4", // Google Blue
-  "#34A853", // Google Green
-  "#FBBC05", // Google Yellow
-  "#EA4335", // Google Red
-  "#9467bd",
-  "#8c564b",
-  "#e377c2",
-  "#7f7f7f",
-  "#bcbd22",
-  "#17becf",
-];
-
 // ############################
 // ##### MAP COMPONENTS #######
 // ############################
 
-const Polyline = ({ path, ...options }) => {
-  const map = useMap();
-  const [polyline, setPolyline] = useState(null);
-
-  useEffect(() => {
-    if (map && !polyline) {
-      const newPolyline = new google.maps.Polyline();
-      setPolyline(newPolyline);
-    }
-    // Clean up the polyline on unmount
-    return () => {
-      if (polyline) {
-        polyline.setMap(null);
-      }
-    };
-  }, [map]);
-
-  useEffect(() => {
-    if (polyline) {
-      polyline.setPath(path);
-      polyline.setOptions(options);
-      polyline.setMap(map);
-    }
-  }, [polyline, path, options, map]);
-
-  return null;
-};
-
-
-const AnimatedVehicle = ({ route, color, index }) => {
-  const [position, setPosition] = useState(route.route[0]);
-  const animationFrameId = useRef(null);
-  const mapsLib = useMapsLibrary('routes');
-
-
-  useEffect(() => {
-     if (!mapsLib) return;
-
-    const totalDistance = route.distance;
-    const duration = route.eta * 60 * 1000; // eta in minutes to ms
-    let startTime;
-
-    const animate = (timestamp) => {
-      if (!startTime) startTime = timestamp;
-      const elapsedTime = timestamp - startTime;
-      const progress = Math.min(elapsedTime / duration, 1);
-
-      const traveledDistance = progress * totalDistance;
-
-      let currentLegDistance = 0;
-      for (let i = 0; i < route.route.length - 1; i++) {
-        const p1 = route.route[i];
-        const p2 = route.route[i + 1];
-        const legDistance = google.maps.geometry.spherical.computeDistanceBetween(
-          new google.maps.LatLng(p1),
-          new google.maps.LatLng(p2)
-        );
-
-        if (currentLegDistance + legDistance >= traveledDistance) {
-          const distanceIntoLeg = traveledDistance - currentLegDistance;
-          const fraction = distanceIntoLeg / legDistance;
-          const newPos = google.maps.geometry.spherical.interpolate(
-            new google.maps.LatLng(p1),
-            new google.maps.LatLng(p2),
-            fraction
-          );
-          setPosition(newPos.toJSON());
-          break;
-        }
-        currentLegDistance += legDistance;
-      }
-
-      if (progress < 1) {
-        animationFrameId.current = requestAnimationFrame(animate);
-      }
-    };
-
-    animationFrameId.current = requestAnimationFrame(animate);
-
-    return () => {
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-      }
-    };
-  }, [route, mapsLib]);
-
-  return (
-    <AdvancedMarker
-      position={position}
-      title={`Vehicle ${route.vehicleId}`}
-    >
-      <Truck className="h-8 w-8 p-1 bg-background rounded-full shadow-lg" style={{ color }} />
-    </AdvancedMarker>
-  );
-};
-
-const TrafficLayerEffect = () => {
-  const map = useMap();
-  useEffect(() => {
-    if (!map) return;
-    const trafficLayer = new google.maps.TrafficLayer();
-    trafficLayer.setMap(map);
-    return () => trafficLayer.setMap(null);
-  }, [map]);
-  return null;
-};
-
-const MapView = ({ city, vehicles, demands, result, isPending, useTraffic, mapCenter }) => {
-    const map = useMap();
-
-    useEffect(() => {
-        if (map && mapCenter) {
-            map.setCenter(mapCenter);
-            map.setZoom(12);
-        }
-    }, [map, mapCenter]);
-
-    useEffect(() => {
-        if (map) {
-            const bounds = new google.maps.LatLngBounds();
-            let hasPoints = false;
-
-            const points = [
-                ...(result?.routes?.flatMap(r => r.route) || []),
-                ...(result?.demands?.map(d => d.position) || []),
-                ...(result?.vehicles?.map(v => v.position) || []),
-                ...(vehicles.map(v => v.position)),
-                ...(demands.map(d => d.position)),
-            ];
-
-            if (points.length > 0) {
-                 points.forEach(point => {
-                    if (point?.lat && point?.lng) {
-                        bounds.extend(new google.maps.LatLng(point.lat, point.lng));
-                        hasPoints = true;
-                    }
-                });
-            }
-
-            if (hasPoints) {
-                map.fitBounds(bounds);
-            } else if(mapCenter) {
-                map.setCenter(mapCenter);
-                map.setZoom(12);
-            }
-        }
-    }, [city, vehicles, demands, result, mapCenter, map]);
-
-  const mapOptions = {
-    mapId: "fleet-map",
-    center: mapCenter,
-    zoom: 12,
-    gestureHandling: "greedy",
-    disableDefaultUI: true,
-    styles: [
-        { elementType: "geometry", stylers: [{ color: "#242f3e" }] },
-        { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] },
-        { elementType: "labels.text.fill", stylers: [{ color: "#746855" }] },
-        { featureType: "administrative.locality", elementType: "labels.text.fill", stylers: [{ color: "#d59563" }] },
-        { featureType: "poi", elementType: "labels.text.fill", stylers: [{ color: "#d59563" }] },
-        { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#263c3f" }] },
-        { featureType: "poi.park", elementType: "labels.text.fill", stylers: [{ color: "#6b9a76" }] },
-        { featureType: "road", elementType: "geometry", stylers: [{ color: "#38414e" }] },
-        { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#212a37" }] },
-        { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: "#9ca5b3" }] },
-        { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#746855" }] },
-        { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#1f2835" }] },
-        { featureType: "road.highway", elementType: "labels.text.fill", stylers: [{ color: "#f3d19c" }] },
-        { featureType: "transit", elementType: "geometry", stylers: [{ color: "#2f3948" }] },
-        { featureType: "transit.station", elementType: "labels.text.fill", stylers: [{ color: "#d59563" }] },
-        { featureType: "water", elementType: "geometry", stylers: [{ color: "#17263c" }] },
-        { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#515c6d" }] },
-        { featureType: "water", elementType: "labels.text.stroke", stylers: [{ color: "#17263c" }] },
-    ]
-  }
-
-  const hasSimulationRun = result?.routes?.length > 0 || result?.idleVehicles?.length > 0;
-  const showInitialMarkers = !hasSimulationRun && (vehicles.length > 0 || demands.length > 0);
-
-  return (
-    <div className="h-full w-full" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-      {isPending && (
-          <div className="absolute inset-0 bg-background/50 flex items-center justify-center z-10">
-            <Loader2 className="animate-spin h-8 w-8"/>
-          </div>
-      )}
-      <Map {...mapOptions}>
-        {useTraffic && <TrafficLayerEffect />}
-         {/* Routes and Animated Vehicles (Post-Simulation) */}
-        {hasSimulationRun && result?.routes?.map((route, idx) => {
-            const color = vehicleColors[idx % vehicleColors.length];
-            return (
-              <React.Fragment key={`route-group-${route.vehicleId}`}>
-                <Polyline
-                    path={route.route}
-                    strokeColor={color}
-                    strokeOpacity={0.8}
-                    strokeWeight={6}
-                    geodesic={true}
-                />
-                 {/* Demand markers for this route */}
-                {route.demands.map((d, i) => (
-                    <AdvancedMarker key={`demand-${d.id}`} position={d.position} title={`Demand: ${d.id}`}>
-                       <Package style={{color}} />
-                    </AdvancedMarker>
-                ))}
-                <AnimatedVehicle route={route} color={color} index={idx} />
-              </React.Fragment>
-            )
-        })}
-
-        {/* Show initial markers from loaded CSV data */}
-        {showInitialMarkers && (
-            <>
-              {vehicles.map((v, i) => (
-                  <AdvancedMarker
-                      key={`v-start-${i}`}
-                      position={v.position}
-                      title={`Vehicle: ${v.id}`}
-                  >
-                     <div className="h-3 w-3 rounded-full bg-green-500" title={`Vehicle ${v.id} (Status: ${v.status})`} />
-                  </AdvancedMarker>
-              ))}
-              {demands.map((d, i) => (
-                  <AdvancedMarker
-                      key={`d-start-${i}`}
-                      position={d.position}
-                      title={`Demand: ${d.id}`}
-                  >
-                     <div className="h-3 w-3 bg-yellow-500" title={`Demand ${d.id}`} />
-                  </AdvancedMarker>
-              ))}
-            </>
-        )}
-      </Map>
-    </div>
-  );
-};
-
+// All map components have been removed as per the request.
 
 // ############################
 // #### RESULTS DISPLAY #######
@@ -876,18 +617,14 @@ export default function Home() {
             </div>
 
             {/* Column 2: Map and Results */}
-            <div className="lg:col-span-2 h-full flex flex-col gap-4">
-                 <div className="flex-grow relative bg-muted/30 rounded-lg overflow-hidden">
-                    <MapView 
-                        city={city.name}
-                        mapCenter={city.center}
-                        vehicles={vehicles}
-                        demands={demands}
-                        result={result} 
-                        isPending={isPending} 
-                        useTraffic={useTraffic}
-                    />
-                </div>
+            <div className="lg:col-span-2 h-full flex flex-col gap-4 overflow-y-auto">
+                 <div className="flex-grow bg-muted/30 rounded-lg overflow-hidden flex items-center justify-center text-muted-foreground">
+                    <div className="text-center">
+                        <MapIcon className="mx-auto h-12 w-12" />
+                        <h3 className="mt-2 text-sm font-medium">Map View Removed</h3>
+                        <p className="mt-1 text-sm">The map will be re-implemented shortly.</p>
+                    </div>
+                 </div>
                 <div className="flex-shrink-0 overflow-y-auto">
                     <ResultsDisplay result={result} />
                     <div className="mt-4">
