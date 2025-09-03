@@ -524,39 +524,48 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
         }
     }
     
-    const parseCSV = (file, callback) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = e.target.result;
-        const lines = text.split('\n').filter(line => line.trim() !== '');
-        if (lines.length < 2) {
-          toast({ variant: 'destructive', title: "CSV Error", description: `File ${file.name} is empty or has no data.`});
-          return;
+    const parseCSV = (file) => {
+      return new Promise((resolve, reject) => {
+        if (!file) {
+            reject(new Error("No file provided."));
+            return;
         }
-        
-        const headers = lines[0].trim().split(',');
-        const data = lines.slice(1).map(line => {
-          const values = line.trim().split(',');
-          if (values.length !== headers.length) {
-            console.warn(`Skipping malformed row in ${file.name}: ${line}`);
-            return null;
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const text = e.target.result;
+          const lines = text.split('\n').filter(line => line.trim() !== '');
+          if (lines.length < 2) {
+            toast({ variant: 'destructive', title: "CSV Error", description: `File ${file.name} is empty or has no data.`});
+            resolve([]); // Resolve with empty array for empty file
+            return;
           }
-          return headers.reduce((obj, header, index) => {
-            obj[header] = values[index];
-            return obj;
-          }, {});
-        }).filter(row => row !== null); // Filter out malformed rows
-        
-        callback(data);
-      };
-      reader.onerror = () => {
-        toast({ variant: 'destructive', title: "File Read Error", description: `Could not read file ${file.name}.`});
-      };
-      reader.readAsText(file);
+          
+          const headers = lines[0].trim().split(',');
+          const data = lines.slice(1).map(line => {
+            const values = line.trim().split(',');
+            if (values.length !== headers.length) {
+              console.warn(`Skipping malformed row in ${file.name}: ${line}`);
+              return null;
+            }
+            return headers.reduce((obj, header, index) => {
+              obj[header.trim()] = values[index].trim();
+              return obj;
+            }, {});
+          }).filter(row => row !== null); // Filter out malformed rows
+          
+          resolve(data);
+        };
+        reader.onerror = () => {
+          toast({ variant: 'destructive', title: "File Read Error", description: `Could not read file ${file.name}.`});
+          reject(new Error(`Could not read file ${file.name}.`));
+        };
+        reader.readAsText(file);
+      });
     };
 
 
-    const handleLoadData = () => {
+    const handleLoadData = async () => {
         if (!fleetFile || !demandFile) {
             toast({
                 variant: 'destructive',
@@ -566,7 +575,10 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
             return;
         }
 
-        parseCSV(fleetFile, (fleetData) => {
+        try {
+            const fleetData = await parseCSV(fleetFile);
+            const demandData = await parseCSV(demandFile);
+
             const formattedVehicles = fleetData.map(row => ({
                 id: row.Vehicle_ID,
                 position: { lat: parseFloat(row.Current_Lat), lng: parseFloat(row.Current_Long) },
@@ -576,9 +588,7 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
                 assignedZone: row.Assigned_Zone
             }));
             setVehicles(formattedVehicles);
-        });
 
-        parseCSV(demandFile, (demandData) => {
             const formattedDemands = demandData.map(row => ({
                 id: row.Request_ID,
                 requestTime: row.Request_Time,
@@ -591,9 +601,12 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
                 zone: row.Zone
             }));
             setDemands(formattedDemands);
-        });
 
-        toast({ title: "Data Loaded", description: "Vehicle and demand points are now visible on the map." });
+            toast({ title: "Data Loaded", description: "Vehicle and demand points are now visible on the map." });
+        } catch (error) {
+            console.error("Error loading CSV data:", error);
+            // The toast is already shown in the parseCSV function on error
+        }
     }
 
     return (
