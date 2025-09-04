@@ -1,5 +1,4 @@
 
-
 // @ts-nocheck
 "use client";
 
@@ -107,20 +106,25 @@ const MapView = ({ vehicles, demands, routes, center }) => {
     vehicles.forEach((v) => bounds.extend(v.position));
     demands.forEach((d) => bounds.extend(d.position));
 
-    if (!bounds.isEmpty()) {
-      map.fitBounds(bounds);
+    if (bounds.isEmpty()) {
+       map.setCenter(center);
+       map.setZoom(11);
     } else {
-      map.setCenter(center);
-      map.setZoom(11);
+       map.fitBounds(bounds, 100); // 100px padding
     }
+
   }, [map, vehicles, demands, center]);
 
   const mapOptions = {
-    disableDefaultUI: true,
-    gestureHandling: "greedy",
     mapId: "e91a67a9426f8698",
+    // Enable all user controls
+    disableDefaultUI: false,
+    gestureHandling: "greedy",
+    zoomControl: true,
+    fullscreenControl: true,
+    mapTypeControl: true,
   };
-
+  
   const getVehicleColor = (vehicle) => {
     if (routes.some(r => r.vehicleId === vehicle.id)) return "#4A90E2"; // Blue if on a route
     if (vehicle.status === 'idle') return "#4CAF50"; // Green for idle
@@ -190,7 +194,7 @@ const ResultsDisplay = ({ result }) => {
     const recommendations = result.routes.map(r => ({
         vehicleId: r.vehicleId,
         currentZone: result.vehicles.find(v => v.id === r.vehicleId)?.assignedZone || 'N/A',
-        recommendedZone: r.summary.split('Zone ')[1]?.split(' ')[0] || 'N/A',
+        recommendedZone: r.summary.split('Zone ')[1]?.split(' ')[0] || 'N-A',
         utilizationChange: `+${Math.floor(Math.random() * 20) + 5}%` // Mock change
     }));
 
@@ -542,8 +546,24 @@ export default function Home() {
 
   // Derive map center from the result if available, otherwise use selected city
   const mapCenter = useMemo(() => {
+    // If there are vehicles or demands, let the MapView calculate the center
+    if (vehicles.length > 0 || demands.length > 0) {
+      const allPoints = [
+        ...vehicles.map(v => v.position),
+        ...demands.map(d => d.position)
+      ];
+      // This is a simplified centering logic. The MapView's fitBounds is more accurate.
+      // We are just providing a rough center to start with.
+      const lats = allPoints.map(p => p.lat);
+      const lngs = allPoints.map(p => p.lng);
+      return {
+        lat: (Math.min(...lats) + Math.max(...lats)) / 2,
+        lng: (Math.min(...lngs) + Math.max(...lngs)) / 2,
+      };
+    }
+    // Fallback to the city center if no data is loaded
     return result?.mapCenter || city.center;
-  }, [result?.mapCenter, city.center]);
+  }, [result?.mapCenter, city.center, vehicles, demands]);
   
   const handleScrollTo = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -724,3 +744,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
