@@ -142,7 +142,7 @@ function MapView({ vehicles, demands, allocations, mapCenter }) {
                 center={center}
                 zoom={12}
                 gestureHandling={'greedy'}
-                disableDefaultUI={true}
+                disableDefaultUI={false}
                 mapId={process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID}
                 className="h-full w-full"
             >
