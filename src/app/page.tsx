@@ -195,6 +195,8 @@ const ResultsDisplay = ({ result }) => {
         )
     }
 
+    const hasReallocations = result.routes?.length > 0;
+
     return (
         <div className="h-full flex flex-col gap-4">
           <Card className="flex-grow bg-background/30">
@@ -203,7 +205,7 @@ const ResultsDisplay = ({ result }) => {
               <CardDescription>AI-powered suggestions to balance fleet distribution.</CardDescription>
             </CardHeader>
             <CardContent>
-              {result.routes?.length > 0 ? (
+              {hasReallocations ? (
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -232,7 +234,7 @@ const ResultsDisplay = ({ result }) => {
             </CardContent>
           </Card>
           
-          {result.explanation && result.routes?.length > 0 && (
+          {result.explanation && hasReallocations && (
               <Card className="bg-background/30">
                   <CardHeader>
                       <CardTitle className="flex items-center gap-2 text-lg">
@@ -631,7 +633,7 @@ export default function Home() {
             <section
               id="about"
               className="relative h-screen w-full flex items-center justify-start bg-cover bg-center"
-              style={{ backgroundImage: `url('https://ik.imagekit.io/ollvf7fhfm/racetrack-bg.jpg?updatedAt=1756985851709')` }}
+              style={{ backgroundImage: `url('https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_75o8jb75o8jb75o8.png?updatedAt=1756985851709')` }}
             >
               <div className="absolute inset-0 bg-black/70 z-0"></div>
               <div className="relative z-10 container max-w-5xl mx-auto px-4 lg:px-8">
