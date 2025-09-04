@@ -26,7 +26,6 @@ import {
     Play
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Map, AdvancedMarker, Pin, useMap } from "@vis.gl/react-google-maps";
 
 import { Button } from "@/components/ui/button";
 import { Header } from "@/components/header";
@@ -86,98 +85,6 @@ const ModeCard = ({ icon, title, description, onClick }) => (
 // ############################
 // #### MAIN APP COMPONENTS ####
 // ############################
-
-function RoutePolyline({ path, color }) {
-    const map = useMap();
-
-    useEffect(() => {
-        if (!map || !path || path.length < 2) return;
-
-        const polyline = new google.maps.Polyline({
-            path: path,
-            geodesic: true,
-            strokeColor: color,
-            strokeOpacity: 0.8,
-            strokeWeight: 4,
-        });
-
-        polyline.setMap(map);
-
-        return () => {
-            polyline.setMap(null);
-        };
-    }, [map, path, color]);
-
-    return null;
-}
-
-function MapView({ vehicles, demands, allocations, mapCenter }) {
-    const defaultCenter = { lat: 17.385044, lng: 78.486671 };
-    const center = mapCenter?.lat && mapCenter?.lng ? mapCenter : defaultCenter;
-
-    const getPriorityColor = (priority) => {
-        if (priority >= 4) return 'red';
-        if (priority >= 3) return 'orange';
-        return 'green';
-    };
-
-    return (
-        <div className="h-full w-full rounded-lg overflow-hidden relative shadow-lg">
-             <div className="absolute top-2 left-2 z-10 bg-background/80 p-2 rounded-lg text-xs">
-                <h4 className="font-bold mb-2">Legend</h4>
-                <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 rounded-full bg-green-500 border border-white/50"></div>
-                    <span>Idle Vehicle</span>
-                </div>
-                <div className="flex items-center gap-2 mt-1">
-                    <div className="w-3 h-3 rounded-full bg-red-500 border border-white/50"></div>
-                    <span>Assigned Vehicle</span>
-                </div>
-                 <div className="flex items-center gap-2 mt-1">
-                    <div className="w-3 h-3 rounded-full bg-blue-500 border border-white/50"></div>
-                    <span>Pending Demand</span>
-                </div>
-            </div>
-            <Map
-                center={center}
-                zoom={12}
-                gestureHandling={'greedy'}
-                disableDefaultUI={false}
-                mapId={process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID}
-                className="h-full w-full"
-            >
-                {vehicles.map((v) => (
-                    <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
-                        <Pin
-                            background={v.status === 'idle' ? 'green' : 'red'}
-                            borderColor={'white'}
-                            glyphColor={'white'}
-                        />
-                    </AdvancedMarker>
-                ))}
-                {demands.filter(d => d.status === 'pending').map((d) => (
-                    <AdvancedMarker key={d.id} position={d.pickup} title={`Demand ${d.id}`}>
-                        <Pin
-                            background={'blue'}
-                            borderColor={'white'}
-                            glyphColor={'white'}
-                        />
-                    </AdvancedMarker>
-                ))}
-                {allocations.map(alloc => {
-                     const vehicle = vehicles.find(v => v.id === alloc.vehicle_id);
-                     const demand = demands.find(d => d.id === alloc.demand_id);
-                     if (!vehicle || !demand) return null;
-                     
-                     const path = [vehicle.position, demand.pickup];
-                     const color = getPriorityColor(demand.priority);
-
-                     return <RoutePolyline key={alloc.id} path={path} color={color} />;
-                })}
-            </Map>
-        </div>
-    );
-}
 
 function DispatchController({ formAction, result }) {
     const { pending } = useFormStatus();
@@ -342,18 +249,8 @@ function AppContent({ onBack }) {
                 <div className="md:col-span-1">
                     <DispatchController formAction={formAction} result={result}/>
                 </div>
-                <div className="md:col-span-2 grid grid-rows-2 gap-4">
-                    <div className="row-span-1 min-h-[300px] md:min-h-0">
-                       <MapView 
-                          vehicles={result.vehicles}
-                          demands={result.demands}
-                          allocations={result.allocations}
-                          mapCenter={result.mapCenter}
-                       />
-                    </div>
-                    <div className="row-span-1">
-                        <ResultsDisplay result={result} />
-                    </div>
+                <div className="md:col-span-2">
+                    <ResultsDisplay result={result} />
                 </div>
             </main>
         </div>
