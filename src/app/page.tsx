@@ -1,3 +1,4 @@
+
 // @ts-nocheck
 "use client";
 
@@ -605,7 +606,7 @@ export default function Home() {
                     <h2 className="text-3xl lg:text-4xl font-bold mb-12">Why Choose Fle-w?</h2>
                     <div className="relative w-full max-w-5xl mx-auto" style={{aspectRatio: '16/9'}}>
                         <Image
-                            src="https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_kx4rhkx4rhkx4rhk%20(1).png?updatedAt=1756957820467"
+                            src="https://ik.imagekit.io/ollvf7fhfm/ChatGPT%20Image%20Sep%204,%202025,%2010_48_50%20AM_Nero_AI_Image_Upscaler_Photo.png?updatedAt=1756963582758"
                             alt="Race track with features"
                             layout="fill"
                             objectFit="contain"
