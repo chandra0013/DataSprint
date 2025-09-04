@@ -1,16 +1,9 @@
-
 // @ts-nocheck
 "use client";
 
 import React, { useState, useEffect, useMemo, useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import Image from "next/image";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
 import {
     Bot,
     Car,
@@ -19,13 +12,9 @@ import {
     ShieldCheck,
     Sparkles,
     Zap,
-    Wind,
-    Thermometer,
-    BarChart,
-    ChevronRight,
     Play
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
 import { Header } from "@/components/header";
@@ -44,7 +33,6 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { runOptimization } from './actions';
@@ -136,20 +124,12 @@ function DispatchController({ formAction, result }) {
                         )}
                     </Button>
 
-                    <AnimatePresence>
                     {result?.error && (
-                        <motion.div
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 10 }}
-                        >
-                            <Alert variant="destructive">
-                                <AlertTitle>Error</AlertTitle>
-                                <AlertDescription>{result.error}</AlertDescription>
-                            </Alert>
-                        </motion.div>
+                        <Alert variant="destructive" className="mt-4">
+                            <AlertTitle>Error</AlertTitle>
+                            <AlertDescription>{result.error}</AlertDescription>
+                        </Alert>
                     )}
-                    </AnimatePresence>
                 </form>
             </CardContent>
         </Card>
@@ -259,7 +239,6 @@ function AppContent({ onBack }) {
 
 
 export default function Home() {
-  const { toast } = useToast();
   const [appState, setAppState] = useState('landing'); // 'landing', 'selecting_mode', 'app_running'
   
   const handleScrollTo = (id) => {

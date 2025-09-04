@@ -1,4 +1,3 @@
-
 // @ts-nocheck
 'use server';
 
@@ -12,8 +11,8 @@ import Papa from 'papaparse';
 
 const FormSchema = z.object({
   city: z.string(),
-  useTraffic: z.string().transform(v => v === 'on'),
-  useWeather: z.string().transform(v => v === 'on'),
+  useTraffic: z.string().transform(v => v === 'on').or(z.boolean()),
+  useWeather: z.string().transform(v => v === 'on').or(z.boolean()),
   currentTime: z.string(), // ISO string
 });
 
