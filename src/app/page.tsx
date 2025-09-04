@@ -1,3 +1,4 @@
+
 // @ts-nocheck
 "use client";
 
@@ -632,11 +633,21 @@ export default function Home() {
             {/* About Section - Full Screen */}
             <section
               id="about"
-              className="relative h-screen w-full flex items-center justify-start bg-cover bg-center"
-              style={{ backgroundImage: `url('https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_75o8jb75o8jb75o8.png?updatedAt=1756985851709')` }}
+              className="relative h-screen w-full flex items-center justify-start overflow-hidden"
             >
-              <div className="absolute inset-0 bg-black/70 z-0"></div>
-              <div className="relative z-10 container max-w-5xl mx-auto px-4 lg:px-8">
+              <video
+                autoPlay
+                loop
+                muted
+                playsInline
+                className="absolute top-0 left-0 w-full h-full object-cover z-0"
+                poster="https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_75o8jb75o8jb75o8.png?updatedAt=1756985851709"
+              >
+                <source src="https://videos.pexels.com/video-files/3209828/3209828-hd_1920_1080_25fps.mp4" type="video/mp4" />
+                Your browser does not support the video tag.
+              </video>
+              <div className="absolute inset-0 bg-black/70 z-10"></div>
+              <div className="relative z-20 container max-w-5xl mx-auto px-4 lg:px-8">
                   <h2 className="text-5xl lg:text-7xl font-bold mb-8 font-dm-sans">What is Fle-w?</h2>
                   <p className="text-2xl lg:text-3xl text-white/80 leading-relaxed max-w-4xl font-telegraf">
                       Fle-w is an intelligent fleet management platform designed to bring cutting-edge AI and real-time data to logistics and transportation. Whether you're running a last-mile delivery service, a ride-hailing company, or managing public sector vehicles, Fle-w provides the tools to optimize routes, assign resources intelligently, and simulate complex scenarios with ease. Our goal is to minimize costs, reduce travel time, and provide clear, actionable insights for any fleet operation.
@@ -777,3 +788,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
