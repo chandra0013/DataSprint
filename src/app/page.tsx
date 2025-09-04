@@ -173,27 +173,25 @@ const DispatchController = ({ formAction, state }) => {
 
 const DirectionsRenderer = ({ allocation, vehicle, demand }) => {
     const map = useMap();
-    const [directions, setDirections] = useState(null);
     const [directionsRenderer, setDirectionsRenderer] = useState(null);
 
     useEffect(() => {
-        if (!map || !vehicle || !demand) return;
+        if (!map) return;
 
         if (!directionsRenderer) {
           setDirectionsRenderer(new google.maps.DirectionsRenderer({
-              suppressMarkers: true, // We use our own markers
+              suppressMarkers: true,
               preserveViewport: true,
           }));
         }
         
         return () => {
-            // Cleanup on unmount
             if (directionsRenderer) {
                 directionsRenderer.setMap(null);
             }
         };
 
-    }, [map, directionsRenderer]);
+    }, [map]);
 
     useEffect(() => {
         if (!map || !directionsRenderer || !vehicle || !demand) return;
@@ -237,8 +235,6 @@ const DirectionsRenderer = ({ allocation, vehicle, demand }) => {
 const MapView = ({ result }) => {
     const { vehicles, demands, allocations, mapCenter } = result;
 
-    const COLORS = ["#FF5733", "#33FF57", "#3357FF", "#FF33A1", "#A133FF", "#33FFA1"];
-
     return (
         <div className="h-full w-full relative">
             <Map
@@ -247,13 +243,13 @@ const MapView = ({ result }) => {
                 mapId={process.env.NEXT_PUBLIC_MAP_ID}
                 gestureHandling={'greedy'}
             >
-                {vehicles.map(v => (
+                {vehicles?.map(v => (
                      <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
                         <div className="relative">
                             <span className="text-2xl transform -translate-y-2">🚗</span>
                              <span className={`absolute -top-1 -right-2 text-xs font-bold px-1 rounded-full ${
                                 v.status === 'idle' ? 'bg-green-500' : 
-                                v.status === 'busy' ? 'bg-red-500' : 'bg-orange-500'
+                                v.status === 'busy' || v.status === 'assigned' ? 'bg-red-500' : 'bg-orange-500'
                             }`}>
                                 {v.id}
                             </span>
@@ -261,7 +257,7 @@ const MapView = ({ result }) => {
                      </AdvancedMarker>
                 ))}
 
-                 {demands.filter(d => d.status === 'pending' || d.status === 'assigned').map(d => (
+                 {demands?.filter(d => d.status === 'pending' || d.status === 'assigned').map(d => (
                     <React.Fragment key={d.id}>
                         <AdvancedMarker position={d.pickup} title={`Pickup ${d.id}`}>
                            <div className="relative">
@@ -284,9 +280,9 @@ const MapView = ({ result }) => {
                     </React.Fragment>
                 ))}
                 
-                {allocations.map((alloc) => {
-                    const vehicle = vehicles.find(v => v.id === alloc.vehicleId);
-                    const demand = demands.find(d => d.id === alloc.demandId);
+                {allocations?.map((alloc) => {
+                    const vehicle = vehicles.find(v => v.id === alloc.vehicle_id);
+                    const demand = demands.find(d => d.id === alloc.demand_id);
                     if (!vehicle || !demand) return null;
                     
                     return <DirectionsRenderer key={alloc.id} allocation={alloc} vehicle={vehicle} demand={demand} />
@@ -314,7 +310,7 @@ const ResultsDisplay = ({ result }) => {
         )
     }
 
-    const assignedVehicles = vehicles.filter(v => v.status === 'busy').length;
+    const assignedVehicles = vehicles.filter(v => v.status === 'busy' || v.status === 'assigned').length;
     const idleVehicles = vehicles.filter(v => v.status === 'idle').length;
     const maintenanceVehicles = vehicles.filter(v => v.status === 'maintenance').length;
     const totalVehicles = vehicles.length;
@@ -323,10 +319,9 @@ const ResultsDisplay = ({ result }) => {
     const assignedDemands = demands.filter(d => d.status === 'assigned').length;
     const unassignedDemands = demands.filter(d => d.status === 'unassigned').length;
     const pendingDemands = demands.filter(d => d.status === 'pending').length;
-    const totalDemands = demands.length;
-    const assignmentRate = totalDemands > 0 ? (assignedDemands / (pendingDemands + assignedDemands + unassignedDemands)) * 100 : 0;
-
-    const avgDistance = allocations.length > 0 ? allocations.reduce((sum, alloc) => sum + (alloc.route?.vehicleToPickup?.distance || 0), 0) / allocations.length : 0;
+    const completedDemands = demands.filter(d => d.status === 'completed').length;
+    const totalActiveDemands = assignedDemands + unassignedDemands + pendingDemands;
+    const assignmentRate = totalActiveDemands > 0 ? (assignedDemands / totalActiveDemands) * 100 : 0;
 
     const vehicleStatusData = [
         { name: 'Idle', value: idleVehicles, color: '#22c55e' },
@@ -345,15 +340,12 @@ const ResultsDisplay = ({ result }) => {
       return acc;
     }, []);
 
-    const demandZoneData = demands.reduce((acc, d) => {
-       const existing = acc.find(item => item.name === d.zone);
-       if(existing) {
-         existing.value += 1;
-       } else {
-         acc.push({ name: d.zone, value: 1});
-       }
-       return acc;
-    }, []).sort((a,b) => b.value - a.value);
+    const demandStatusData = [
+        {name: 'Pending', value: pendingDemands},
+        {name: 'Assigned', value: assignedDemands},
+        {name: 'Unassigned', value: unassignedDemands},
+        {name: 'Completed', value: completedDemands},
+    ];
 
     return (
         <div className="bg-background/80 backdrop-blur-sm border-l border-border h-full">
@@ -376,13 +368,13 @@ const ResultsDisplay = ({ result }) => {
                         </CardHeader>
                         <CardContent>
                             <p className="text-3xl font-bold">{assignmentRate.toFixed(1)}%</p>
-                            <p className="text-sm text-muted-foreground">{assignedDemands}/{pendingDemands + assignedDemands + unassignedDemands} demands served</p>
+                            <p className="text-sm text-muted-foreground">{assignedDemands}/{totalActiveDemands} demands served</p>
                         </CardContent>
                     </Card>
                  </div>
 
                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-                    <Card className="h-[250px]">
+                    <Card className="h-[250px] col-span-1">
                         <CardHeader>
                             <CardTitle className="text-sm">Vehicle Status</CardTitle>
                         </CardHeader>
@@ -398,31 +390,18 @@ const ResultsDisplay = ({ result }) => {
                             </ResponsiveContainer>
                         </CardContent>
                     </Card>
-                     <Card className="h-[250px]">
+                     <Card className="h-[250px] col-span-2">
                         <CardHeader>
-                            <CardTitle className="text-sm">Demand by Zone</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <ResponsiveContainer width="100%" height={200}>
-                                <BarChart data={demandZoneData} layout="vertical">
-                                    <XAxis type="number" hide />
-                                    <YAxis type="category" dataKey="name" width={60} stroke="#888888" fontSize={12} />
-                                    <Bar dataKey="value" fill="#8884d8" background={{ fill: '#eee' }} />
-                                    <Tooltip/>
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </CardContent>
-                    </Card>
-                     <Card className="h-[250px]">
-                        <CardHeader>
-                            <CardTitle className="text-sm">Demand by Priority</CardTitle>
+                            <CardTitle className="text-sm">Demand Status</CardTitle>
                         </CardHeader>
                         <CardContent>
                              <ResponsiveContainer width="100%" height={200}>
-                                <BarChart data={demandPriorityData}>
+                                <BarChart data={demandStatusData}>
                                      <XAxis dataKey="name" stroke="#888888" fontSize={12} />
+                                     <YAxis/>
                                      <Bar dataKey="value" fill="#82ca9d" />
-                                     <Tooltip/>
+                                     <Tooltip wrapperClassName="dark:!bg-black"/>
+                                     <Legend/>
                                 </BarChart>
                             </ResponsiveContainer>
                         </CardContent>
@@ -434,20 +413,20 @@ const ResultsDisplay = ({ result }) => {
                 <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><Sparkles /> AI Explanations</h2>
 
                 <Accordion type="single" collapsible className="w-full">
-                    {allocations.map(alloc => (
+                    {allocations?.map(alloc => (
                         <AccordionItem value={alloc.id} key={alloc.id}>
                             <AccordionTrigger>
                                 <div className="flex items-center gap-4">
                                      <CheckCircle2 className="text-green-500"/>
-                                     <span className="font-semibold">Vehicle {alloc.vehicleId} ➡️ Demand {alloc.demandId}</span>
+                                     <span className="font-semibold">Vehicle {alloc.vehicle_id} ➡️ Demand {alloc.demand_id}</span>
                                 </div>
                             </AccordionTrigger>
                             <AccordionContent>
-                               <p className="text-sm text-muted-foreground">{alloc.reasoning}</p>
+                               <p className="text-sm text-muted-foreground">{alloc.reasoning || "No reasoning provided."}</p>
                             </AccordionContent>
                         </AccordionItem>
                     ))}
-                    {demands.filter(d=>d.status === 'unassigned').map(d => (
+                    {demands?.filter(d=>d.status === 'unassigned').map(d => (
                          <AccordionItem value={d.id} key={d.id}>
                             <AccordionTrigger>
                                 <div className="flex items-center gap-4">
@@ -471,21 +450,16 @@ const AppContent = () => {
     vehicles: [],
     demands: [],
     allocations: [],
-    logs: ['Simulation not started.'],
+    logs: ['Simulation not started. Press "Process Demands" to begin.'],
     mapCenter: CITIES["Hyderabad"],
     currentTime: new Date('2025-01-09T08:55:00Z').toISOString(),
   };
 
   const [state, formAction] = useActionState(runOptimization, initialState);
   
-  const handleReset = () => {
-    // This is a client-side only reset. A full reset requires re-triggering the form action.
-    window.location.reload();
-  };
-
   return (
     <main className="h-screen w-screen grid grid-cols-1 md:grid-cols-[350px_1fr] lg:grid-cols-[350px_1fr_450px]">
-      <DispatchController formAction={formAction} state={state} onReset={handleReset} />
+      <DispatchController formAction={formAction} state={state} />
       <MapView result={state} />
       <ResultsDisplay result={state} />
     </main>
