@@ -2,7 +2,8 @@
 // @ts-nocheck
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { useFormState, useFormStatus } from "react-dom";
 import Image from "next/image";
 import {
   Accordion,
@@ -11,18 +12,46 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import {
-  Bot,
-  Car,
-  MapIcon,
-  Package,
-  ShieldCheck,
-  Sparkles,
-  Zap,
+    Bot,
+    Car,
+    MapIcon as MapIconLucide,
+    Package,
+    ShieldCheck,
+    Sparkles,
+    Zap,
+    Wind,
+    Thermometer,
+    BarChart,
+    ChevronRight,
+    Play
 } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { Map, AdvancedMarker, Pin, useMap } from "@vis.gl/react-google-maps";
 
 import { Button } from "@/components/ui/button";
+import { Header } from "@/components/header";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { Progress } from "@/components/ui/progress";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { runOptimization } from './actions';
+import { CITIES, type OptimizationResult } from '@/lib/data';
 import { useToast } from "@/hooks/use-toast";
+
 
 // ############################
 // #### LANDING & SELECTION ####
@@ -54,9 +83,273 @@ const ModeCard = ({ icon, title, description, onClick }) => (
     </motion.div>
 );
 
+// ############################
+// #### MAIN APP COMPONENTS ####
+// ############################
+
+function RoutePolyline({ path, color }) {
+    const map = useMap();
+
+    useEffect(() => {
+        if (!map || !path || path.length < 2) return;
+
+        const polyline = new google.maps.Polyline({
+            path: path,
+            geodesic: true,
+            strokeColor: color,
+            strokeOpacity: 0.8,
+            strokeWeight: 4,
+        });
+
+        polyline.setMap(map);
+
+        return () => {
+            polyline.setMap(null);
+        };
+    }, [map, path, color]);
+
+    return null;
+}
+
+function MapView({ vehicles, demands, allocations, mapCenter }) {
+    const defaultCenter = { lat: 17.385044, lng: 78.486671 };
+    const center = mapCenter?.lat && mapCenter?.lng ? mapCenter : defaultCenter;
+
+    const getPriorityColor = (priority) => {
+        if (priority >= 4) return 'red';
+        if (priority >= 3) return 'orange';
+        return 'green';
+    };
+
+    return (
+        <div className="h-full w-full rounded-lg overflow-hidden relative">
+             <div className="absolute top-2 left-2 z-10 bg-background/80 p-2 rounded-lg">
+                <div className="flex items-center gap-2">
+                    <div className="w-4 h-4 rounded-full bg-green-500"></div>
+                    <span className="text-xs">Idle Vehicle</span>
+                </div>
+                <div className="flex items-center gap-2 mt-1">
+                    <div className="w-4 h-4 rounded-full bg-red-500"></div>
+                    <span className="text-xs">Assigned Vehicle</span>
+                </div>
+            </div>
+            <Map
+                defaultCenter={center}
+                defaultZoom={12}
+                gestureHandling={'greedy'}
+                disableDefaultUI={true}
+                mapId={process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID}
+                className="h-full w-full"
+            >
+                {vehicles.map((v) => (
+                    <AdvancedMarker key={v.id} position={v.position}>
+                        <Pin
+                            background={v.status === 'idle' ? 'green' : 'red'}
+                            borderColor={'white'}
+                            glyphColor={'white'}
+                        />
+                    </AdvancedMarker>
+                ))}
+                {demands.filter(d => d.status === 'pending').map((d) => (
+                    <AdvancedMarker key={d.id} position={d.pickup}>
+                        <Pin
+                            background={'blue'}
+                            borderColor={'white'}
+                            glyphColor={'white'}
+                        />
+                    </AdvancedMarker>
+                ))}
+                {allocations.map(alloc => {
+                     const vehicle = vehicles.find(v => v.id === alloc.vehicle_id);
+                     const demand = demands.find(d => d.id === alloc.demand_id);
+                     if (!vehicle || !demand) return null;
+                     
+                     const path = [vehicle.position, demand.pickup];
+                     const color = getPriorityColor(demand.priority);
+
+                     return <RoutePolyline key={alloc.id} path={path} color={color} />;
+                })}
+            </Map>
+        </div>
+    );
+}
+
+function DispatchController({ formAction, result }) {
+    const { pending } = useFormStatus();
+
+    return (
+        <form action={formAction} className="space-y-4">
+            <h3 className="font-bold text-lg">Simulation Controls</h3>
+
+            <Select name="city" defaultValue="Hyderabad">
+                <SelectTrigger>
+                    <SelectValue placeholder="Select City" />
+                </SelectTrigger>
+                <SelectContent>
+                    {Object.keys(CITIES).map(city => (
+                        <SelectItem key={city} value={city}>{city}</SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+
+            <div className="flex items-center justify-between">
+                <Label htmlFor="useTraffic" className="flex flex-col gap-1">
+                    <span className="font-semibold">Simulate Traffic</span>
+                    <span className="font-normal text-muted-foreground text-sm">Factor in real-time traffic delays.</span>
+                </Label>
+                <Switch id="useTraffic" name="useTraffic" defaultChecked />
+            </div>
+
+            <div className="flex items-center justify-between">
+                <Label htmlFor="useWeather" className="flex flex-col gap-1">
+                    <span className="font-semibold">Simulate Weather</span>
+                     <span className="font-normal text-muted-foreground text-sm">Apply weather-based travel delays.</span>
+                </Label>
+                <Switch id="useWeather" name="useWeather" defaultChecked />
+            </div>
+             <input type="hidden" name="currentTime" value={result.currentTime} />
+
+            <Button type="submit" disabled={pending} className="w-full">
+                 {pending ? "Processing..." : (
+                    <>
+                        <Play className="mr-2 h-4 w-4" />
+                        Process Demands
+                    </>
+                 )}
+            </Button>
+
+             <AnimatePresence>
+              {result?.error && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                >
+                    <Alert variant="destructive">
+                        <AlertTitle>Error</AlertTitle>
+                        <AlertDescription>{result.error}</AlertDescription>
+                    </Alert>
+                </motion.div>
+              )}
+            </AnimatePresence>
+        </form>
+    );
+}
+
+function ResultsDisplay({ result }) {
+    const { vehicles, demands, logs, stats } = result;
+
+    const utilization = useMemo(() => {
+        if (!vehicles || vehicles.length === 0) return 0;
+        const busyVehicles = vehicles.filter(v => v.status !== 'idle').length;
+        return (busyVehicles / vehicles.length) * 100;
+    }, [vehicles]);
+    
+    const assignmentRate = useMemo(() => {
+        if (!demands || demands.length === 0) return 0;
+        const assignedDemands = demands.filter(d => d.status === 'assigned').length;
+        return (assignedDemands / demands.length) * 100;
+    }, [demands]);
+
+    return (
+        <div className="space-y-4">
+             <h3 className="font-bold text-lg">Live Statistics</h3>
+             <Card>
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-base font-medium text-muted-foreground">Vehicle Utilization</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <div className="text-2xl font-bold">{utilization.toFixed(1)}%</div>
+                    <Progress value={utilization} className="mt-2" />
+                </CardContent>
+            </Card>
+
+             <Card>
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-base font-medium text-muted-foreground">Assignment Rate</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <div className="text-2xl font-bold">{assignmentRate.toFixed(1)}%</div>
+                    <Progress value={assignmentRate} className="mt-2" />
+                </CardContent>
+            </Card>
+
+            <Separator />
+
+            <h3 className="font-bold text-lg mt-4">Simulation Log</h3>
+             <Card className="h-64">
+                <CardContent className="p-2 h-full">
+                     <div className="h-full overflow-y-auto p-2 text-sm font-mono">
+                        {logs.length === 0 ? (
+                           <p className="text-muted-foreground">Simulation has not started yet.</p>
+                        ) : (
+                           logs.map((log, i) => <p key={i} className="whitespace-pre-wrap">&gt; {log}</p>)
+                        )}
+                    </div>
+                </CardContent>
+             </Card>
+        </div>
+    );
+}
+
+
+const initialState: OptimizationResult = {
+  vehicles: [],
+  demands: [],
+  allocations: [],
+  logs: [],
+  mapCenter: CITIES['Hyderabad'],
+  error: undefined,
+  currentTime: new Date('2025-01-09T09:00:00.000Z').toISOString(),
+};
+
+
+function AppContent({ onBack }) {
+    const [result, formAction] = useFormState(runOptimization, initialState);
+    const { toast } = useToast();
+
+     useEffect(() => {
+        if (result.error) {
+            toast({
+                variant: "destructive",
+                title: "An error occurred",
+                description: result.error,
+            });
+        }
+    }, [result.error, toast]);
+
+
+    return (
+        <div className="flex flex-col h-screen bg-background text-foreground">
+            <Header onBack={onBack} />
+            <main className="flex-1 flex flex-col md:flex-row gap-4 p-4 pt-20">
+                <aside className="w-full md:w-1/3 lg:w-1/4 space-y-4">
+                     <Card className="p-4">
+                        <DispatchController formAction={formAction} result={result}/>
+                    </Card>
+                </aside>
+                <section className="flex-1 flex flex-col gap-4">
+                    <div className="flex-1">
+                       <MapView 
+                          vehicles={result.vehicles}
+                          demands={result.demands}
+                          allocations={result.allocations}
+                          mapCenter={result.mapCenter}
+                       />
+                    </div>
+                     <Card className="p-4">
+                        <ResultsDisplay result={result} />
+                    </Card>
+                </section>
+            </main>
+        </div>
+    );
+}
+
+
 export default function Home() {
   const { toast } = useToast();
-  const [appState, setAppState] = useState('landing'); // 'landing', 'selecting_mode'
+  const [appState, setAppState] = useState('landing'); // 'landing', 'selecting_mode', 'app_running'
   
   const handleScrollTo = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -156,7 +449,7 @@ export default function Home() {
                             description="Leverage a sophisticated greedy algorithm and GenAI to find the most efficient vehicle-to-demand assignments."
                         />
                         <FeatureCard
-                            icon={<MapIcon size={40} />}
+                            icon={<MapIconLucide size={40} />}
                             title="Real-Time Simulation"
                             description="Visualize your entire dispatch plan on an interactive map and toggle simulations for traffic and weather."
                         />
@@ -181,7 +474,7 @@ export default function Home() {
                 className="absolute top-0 left-0 w-full h-full object-cover z-0"
               >
                 <source src="https://ik.imagekit.io/ollvf7fhfm/The_truck_and_202509050015.mp4?updatedAt=1757011523994" type="video/mp4" />
-                Your browser does not support the video tag.
+                Your browser does a not support the video tag.
               </video>
               <div className="absolute inset-0 bg-black/70 z-10"></div>
               <div className="relative z-20 container max-w-4xl mx-auto px-4 lg:px-8 text-center">
@@ -209,19 +502,19 @@ export default function Home() {
                         icon={<Package size={32} />}
                         title="Last-Mile Delivery"
                         description="Optimize routes for delivering packages from a depot to multiple customer addresses (e.g., Amazon, e-commerce)."
-                        onClick={() => setAppState('landing')}
+                        onClick={() => setAppState('app_running')}
                     />
                     <ModeCard
                         icon={<Car size={32} />}
                         title="Ride Hailing"
                         description="Assign the nearest available drivers to pick up passengers and transport them to their destinations (e.g., Uber, Lyft)."
-                        onClick={() => setAppState('landing')}
+                        onClick={() => setAppState('app_running')}
                     />
                     <ModeCard
                         icon={<ShieldCheck size={32} />}
                         title="Governance"
                         description="Manage and dispatch public sector vehicles for services like waste management, emergency response, or infrastructure maintenance."
-                        onClick={() => setAppState('landing')}
+                        onClick={() => setAppState('app_running')}
                     />
                 </div>
                 <div className="text-center mt-12">
@@ -231,6 +524,11 @@ export default function Home() {
         </div>
       )
   }
+
+  if (appState === 'app_running') {
+      return <AppContent onBack={() => setAppState('selecting_mode')} />;
+  }
+
 
   return null;
 }

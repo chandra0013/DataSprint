@@ -2,10 +2,11 @@
 export type Vehicle = {
   id: string;
   position: { lat: number; lng: number };
-  status: 'idle' | 'busy' | 'maintenance';
+  status: 'idle' | 'busy' | 'assigned' | 'maintenance';
   capacity: number;
-  fuelLevel: number; // as a percentage, e.g., 85
-  assignedZone: string;
+  fuelLevel?: number; // as a percentage, e.g., 85
+  assigned_demand: string | null;
+  earnings: number;
 };
 
 export type Demand = {
@@ -15,23 +16,17 @@ export type Demand = {
   requestTime: Date;
   passengers: number;
   priority: number;
-  zone: string;
+  type: string;
   status: 'pending' | 'assigned' | 'unassigned' | 'completed';
+  assigned_vehicle: string | null;
 };
 
 export type Allocation = {
   id: string;
-  vehicleId: string;
-  demandId: string;
+  vehicle_id: string;
+  demand_id: string;
   status: 'active' | 'completed';
   created_at: Date;
-  reasoning: string;
-  route: {
-    vehicleToPickup: {
-      distance: number; // km
-      eta: number; // minutes
-    }
-  }
 };
 
 export type OptimizationResult = {
@@ -42,6 +37,12 @@ export type OptimizationResult = {
   mapCenter: { lat: number; lng: number };
   error?: string;
   currentTime: string; // ISO string
+  stats?: {
+     utilization: number;
+     assignmentRate: number;
+     totalEarnings: number;
+     avgWaitTime: number;
+  }
 };
 
 export const CITIES: Record<string, { lat: number, lng: number }> = {
