@@ -31,11 +31,13 @@ const prompt = ai.definePrompt({
   name: 'explainRouteAssignmentsPrompt',
   input: {schema: ExplainRouteAssignmentsInputSchema},
   output: {schema: ExplainRouteAssignmentsOutputSchema},
-  prompt: `You are an AI assistant that provides clear, concise explanations for vehicle assignments and route choices in a fleet optimization system. Your primary goal is to explain *why* the given assignments were made, focusing on efficiency and logic.
+  prompt: `You are an AI assistant for a fleet optimization system. Your task is to provide a clear, concise explanation for vehicle *reallocation* decisions.
 
-  Given the following information about vehicle assignments, routes, and conditions, explain the reasoning behind the choices in a human-readable format. For instance, mention that vehicles were assigned to the nearest available demand points to minimize travel time. Also, explicitly mention how the simulation settings for live traffic and weather have impacted the route durations.
+Explain *why* certain idle vehicles were chosen to be moved to different zones, focusing on the goal of proactively balancing supply with demand.
 
-  Vehicle Assignments, Routes, and Conditions: {{{vehicleAssignments}}}`,
+Mention which zones were identified as "high demand" and which vehicles are being sent to cover them. Also, explicitly state which idle vehicles were *not* reallocated and why (e.g., they were already in a balanced zone or another vehicle was closer).
+
+Vehicle Reallocation Information: {{{vehicleAssignments}}}`,
 });
 
 const explainRouteAssignmentsFlow = ai.defineFlow(
@@ -47,7 +49,7 @@ const explainRouteAssignmentsFlow = ai.defineFlow(
   async input => {
     // If the input is empty or just contains idle vehicles, provide a default message.
     if (!input.vehicleAssignments.trim() || input.vehicleAssignments.includes('Idle vehicles')) {
-         return { explanation: "No active routes were generated as no demand locations were provided or assigned. Please check your input." };
+         return { explanation: "No active reallocations were recommended. This could be because the current fleet distribution already matches demand, or there were no high-demand zones identified that required additional vehicles." };
     }
     const {output} = await prompt(input);
     return output!;
