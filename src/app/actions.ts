@@ -255,6 +255,18 @@ export async function runOptimization(
     const explanationInput = `${assignmentSummary}${idleSummary}${configSummary}`;
     const aiResult = await explainRouteAssignments({ vehicleAssignments: explanationInput });
 
+    // Mocked simulation results for UI display
+    const simResults = {
+        utilization: { value: "72%", change: "+18% vs. Before", isPositive: true },
+        waitTime: { value: "8 min", change: "-5 min vs. Before", isPositive: true },
+        profit: { value: "₹1,52,000", change: "+₹32,000 vs. Before", isPositive: true },
+        spikeComparison: [
+            { metric: 'Avg. Wait Time', before: '8 min', after: '12 min', impact: '+4 min', impactColor: 'text-red-400' },
+            { metric: 'Utilization', before: '72%', after: '85%', impact: '+13%', impactColor: 'text-green-400' },
+            { metric: 'Projected Profit', before: '₹1,52,000', after: '₹1,45,000', impact: '-₹7,000', impactColor: 'text-red-400' },
+        ]
+    };
+
 
     return {
       vehicles,
@@ -263,6 +275,7 @@ export async function runOptimization(
       idleVehicles: finalIdleVehicles,
       explanation: aiResult.explanation,
       mapCenter,
+      simulation: simResults,
     };
   } catch (error) {
     console.error(error);

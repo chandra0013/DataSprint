@@ -1,4 +1,3 @@
-
 // @ts-nocheck
 "use client";
 
@@ -83,6 +82,12 @@ const initialState: OptimizationResult = {
   idleVehicles: [],
   explanation: "",
   mapCenter: CITIES["New York"],
+  simulation: {
+    utilization: { value: "0%", change: "N/A", isPositive: true },
+    waitTime: { value: "0 min", change: "N/A", isPositive: true },
+    profit: { value: "₹0", change: "N/A", isPositive: true },
+    spikeComparison: [],
+  },
 };
 
 // ############################
@@ -117,7 +122,6 @@ const MapView = ({ vehicles, demands, routes, center }) => {
 
   const mapOptions = {
     mapId: "e91a67a9426f8698",
-    // Enable all user controls
     disableDefaultUI: false,
     gestureHandling: "greedy",
     zoomControl: true,
@@ -162,7 +166,7 @@ const MapView = ({ vehicles, demands, routes, center }) => {
 // ############################
 
 const StatCard = ({ title, value, change, isPositive }) => (
-  <Card className="bg-muted/30" style={{margin: '0 7.5px'}}>
+  <Card className="bg-muted/30">
     <CardHeader className="p-4 pb-2">
       <CardDescription>{title}</CardDescription>
       <CardTitle className="text-2xl">{value}</CardTitle>
@@ -250,11 +254,13 @@ const ResultsDisplay = ({ result }) => {
               </Card>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-0 mx-[-7.5px]">
-              <StatCard title="Avg. Utilization" value="72%" change="+18% vs. Before" isPositive={true}/>
-              <StatCard title="Avg. Wait Time" value="8 min" change="-5 min vs. Before" isPositive={true}/>
-              <StatCard title="Projected Profit" value="₹1,52,000" change="+₹32,000 vs. Before" isPositive={true}/>
-          </div>
+          {result.simulation && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <StatCard title="Avg. Utilization" {...result.simulation.utilization} />
+                <StatCard title="Avg. Wait Time" {...result.simulation.waitTime} />
+                <StatCard title="Projected Profit" {...result.simulation.profit} />
+            </div>
+          )}
         </div>
     )
 }
@@ -263,7 +269,7 @@ const ResultsDisplay = ({ result }) => {
 // ### SIMULATION PANEL #######
 // ############################
 
-const SimulationPanel = () => {
+const SimulationPanel = ({ simulation }) => {
   const [spikeMagnitude, setSpikeMagnitude] = useState([25]);
 
   return (
@@ -304,40 +310,31 @@ const SimulationPanel = () => {
                 <Button>Run Simulation</Button>
             </div>
             
-            {/* Placeholder for comparison results */}
-            <div className="mt-4">
-                <h4 className="font-semibold mb-2">Simulation Comparison</h4>
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Metric</TableHead>
-                            <TableHead>Before Simulation</TableHead>
-                            <TableHead>After Simulation</TableHead>
-                            <TableHead>Impact</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                       <TableRow>
-                            <TableCell>Avg. Wait Time</TableCell>
-                            <TableCell>8 min</TableCell>
-                            <TableCell>12 min</TableCell>
-                            <TableCell className="text-red-400">+4 min</TableCell>
-                        </TableRow>
-                       <TableRow>
-                            <TableCell>Utilization</TableCell>
-                            <TableCell>72%</TableCell>
-                            <TableCell>85%</TableCell>
-                            <TableCell className="text-green-400">+13%</TableCell>
-                        </TableRow>
-                       <TableRow>
-                            <TableCell>Projected Profit</TableCell>
-                            <TableCell>₹1,52,000</TableCell>
-                            <TableCell>₹1,45,000</TableCell>
-                            <TableCell className="text-red-400">-₹7,000</TableCell>
-                        </TableRow>
-                    </TableBody>
-                </Table>
-            </div>
+             {simulation?.spikeComparison?.length > 0 && (
+                <div className="mt-4">
+                    <h4 className="font-semibold mb-2">Simulation Comparison</h4>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Metric</TableHead>
+                                <TableHead>Before Simulation</TableHead>
+                                <TableHead>After Simulation</TableHead>
+                                <TableHead>Impact</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                           {simulation.spikeComparison.map((row) => (
+                             <TableRow key={row.metric}>
+                                <TableCell>{row.metric}</TableCell>
+                                <TableCell>{row.before}</TableCell>
+                                <TableCell>{row.after}</TableCell>
+                                <TableCell className={row.impactColor}>{row.impact}</TableCell>
+                            </TableRow>
+                           ))}
+                        </TableBody>
+                    </Table>
+                </div>
+            )}
           </div>
         </AccordionContent>
       </AccordionItem>
@@ -652,7 +649,7 @@ export default function Home() {
                 <Image
                     src="https://ik.imagekit.io/ollvf7fhfm/ChatGPT%20Image%20Sep%204,%202025,%2010_48_50%20AM_Nero_AI_Image_Upscaler_Photo.png?updatedAt=1756963582758"
                     alt="Racetrack background"
-                    layout="fill"
+                    fill
                     objectFit="cover"
                     quality={100}
                 />
@@ -758,7 +755,7 @@ export default function Home() {
                 <div className="flex-shrink-0 overflow-y-auto">
                     <ResultsDisplay result={result} />
                     <div className="mt-4">
-                        <SimulationPanel />
+                        <SimulationPanel simulation={result?.simulation} />
                     </div>
                 </div>
             </div>
@@ -767,5 +764,3 @@ export default function Home() {
     </div>
   );
 }
-
-    

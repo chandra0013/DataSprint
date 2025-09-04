@@ -1,7 +1,7 @@
 export type Vehicle = {
   id: string;
   position: { lat: number; lng: number };
-  status: 'idle' | 'busy' | 'reallocating';
+  status: 'idle' | 'busy' | 'reallocating' | 'maintenance';
   capacity: number;
   fuelLevel: number; // as a percentage, e.g., 85
   assignedZone: string;
@@ -34,6 +34,21 @@ export type RouteInfo = {
   summary: string;
 };
 
+export type SpikeComparisonRow = {
+  metric: string;
+  before: string;
+  after: string;
+  impact: string;
+  impactColor: string;
+};
+
+export type SimulationData = {
+    utilization: { value: string; change: string; isPositive: boolean };
+    waitTime: { value: string; change: string; isPositive: boolean };
+    profit: { value: string; change: string; isPositive: boolean };
+    spikeComparison: SpikeComparisonRow[];
+}
+
 export type OptimizationResult = {
   vehicles: Vehicle[];
   demands: Demand[];
@@ -42,6 +57,7 @@ export type OptimizationResult = {
   explanation: string;
   mapCenter: { lat: number; lng: number };
   error?: string;
+  simulation?: SimulationData;
 };
 
 export const CITIES = {
