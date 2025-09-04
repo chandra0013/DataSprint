@@ -1,4 +1,5 @@
 
+
 // @ts-nocheck
 "use client";
 
@@ -481,7 +482,7 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
 }
 
 const FeatureCard = ({ icon, title, description, className }) => (
-    <div className={cn("bg-white/10 backdrop-blur-md p-6 rounded-xl border border-white/20 text-center flex flex-col items-center", className)}>
+    <div className={cn("bg-black/50 backdrop-blur-sm p-6 rounded-xl border border-white/20 text-center flex flex-col items-center", className)}>
         <div className="bg-primary/20 text-primary p-3 rounded-full mb-4">
             {icon}
         </div>
@@ -600,36 +601,36 @@ export default function Home() {
             </section>
 
             {/* Features Section */}
-            <section id="features" className="py-20 lg:py-32 bg-muted/20">
-                <div className="container max-w-6xl mx-auto px-4 text-center">
+             <section id="features" className="relative w-full py-20 lg:py-32 overflow-hidden text-white">
+                <Image
+                    src="https://ik.imagekit.io/ollvf7fhfm/ChatGPT%20Image%20Sep%204,%202025,%2010_48_50%20AM_Nero_AI_Image_Upscaler_Photo.png?updatedAt=1756963582758"
+                    alt="Racetrack background"
+                    layout="fill"
+                    objectFit="cover"
+                    className="absolute inset-0 z-0"
+                />
+                <div className="absolute inset-0 bg-black/50 z-0"></div>
+                <div className="relative z-10 container mx-auto px-4 text-center">
                     <h2 className="text-3xl lg:text-4xl font-bold mb-12">Why Choose Fle-w?</h2>
-                    <div className="relative w-full max-w-5xl mx-auto aspect-video">
-                        <Image
-                            src="https://ik.imagekit.io/ollvf7fhfm/ChatGPT%20Image%20Sep%204,%202025,%2010_48_50%20AM_Nero_AI_Image_Upscaler_Photo.png?updatedAt=1756963582758"
-                            alt="Race track with features"
-                            layout="fill"
-                            objectFit="cover"
+                    <div className="flex justify-center items-center gap-8">
+                        <FeatureCard
+                            icon={<Zap size={24} />}
+                            title="AI-Powered Optimization"
+                            description="Leverage a sophisticated greedy algorithm and GenAI to find the most efficient vehicle-to-demand assignments."
+                            className="w-1/4"
                         />
-                         <div className="absolute inset-0 flex items-center justify-center gap-[2%] px-[5%]">
-                            <FeatureCard
-                                icon={<Zap size={24} />}
-                                title="AI-Powered Optimization"
-                                description="Leverage a sophisticated greedy algorithm and GenAI to find the most efficient vehicle-to-demand assignments."
-                                className="w-1/3"
-                            />
-                            <FeatureCard
-                                icon={<MapIcon size={24} />}
-                                title="Real-Time Simulation"
-                                description="Visualize your entire dispatch plan on an interactive map and toggle simulations for traffic and weather."
-                                 className="w-1/3"
-                            />
-                            <FeatureCard
-                                icon={<Sparkles size={24} />}
-                                title="Multi-Mode Flexibility"
-                                description="Tailor the simulation to your specific industry, from e-commerce delivery to ride-sharing."
-                                className="w-1/3"
-                            />
-                        </div>
+                        <FeatureCard
+                            icon={<MapIcon size={24} />}
+                            title="Real-Time Simulation"
+                            description="Visualize your entire dispatch plan on an interactive map and toggle simulations for traffic and weather."
+                            className="w-1/4"
+                        />
+                        <FeatureCard
+                            icon={<Sparkles size={24} />}
+                            title="Multi-Mode Flexibility"
+                            description="Tailor the simulation to your specific industry, from e-commerce delivery to ride-sharing."
+                            className="w-1/4"
+                        />
                     </div>
                 </div>
             </section>
