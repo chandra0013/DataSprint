@@ -49,8 +49,8 @@ const explainRouteAssignmentsFlow = ai.defineFlow(
     outputSchema: ExplainRouteAssignmentsOutputSchema,
   },
   async input => {
-    // If the input is empty or only contains idle vehicles without reallocations, provide a default message.
-    if (!input.vehicleAssignments.trim() || !input.vehicleAssignments.includes("is recommended for reallocation")) {
+    // If the input does not contain any reallocations, provide a default message.
+    if (!input.vehicleAssignments.includes("is reallocated to Zone")) {
          return { explanation: "No active reallocations were recommended. This could be because the current fleet distribution already matches demand, or there were no high-demand zones identified that required additional vehicles." };
     }
     const {output} = await prompt(input);

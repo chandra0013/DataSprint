@@ -183,7 +183,7 @@ const StatCard = ({ title, value, change, isPositive }) => (
 );
 
 const ResultsDisplay = ({ result }) => {
-    if (!result || (!result.routes?.length && !result.idleVehicles?.length && !result.explanation)) {
+    if (!result || !result.vehicles?.length) {
         return (
             <Card className="h-full flex items-center justify-center bg-transparent border-none">
                 <div className="text-center text-muted-foreground">
@@ -195,14 +195,6 @@ const ResultsDisplay = ({ result }) => {
         )
     }
 
-    const recommendations = result.routes.map(r => ({
-        vehicleId: r.vehicleId,
-        currentZone: result.vehicles.find(v => v.id === r.vehicleId)?.assignedZone || 'N/A',
-        recommendedZone: r.summary.split('Zone ')[1]?.split(' ')[0] || 'N-A',
-        utilizationChange: `+${Math.floor(Math.random() * 20) + 5}%` // Mock change
-    }));
-
-
     return (
         <div className="h-full flex flex-col gap-4">
           <Card className="flex-grow bg-background/30">
@@ -211,7 +203,7 @@ const ResultsDisplay = ({ result }) => {
               <CardDescription>AI-powered suggestions to balance fleet distribution.</CardDescription>
             </CardHeader>
             <CardContent>
-              {recommendations.length > 0 ? (
+              {result.routes?.length > 0 ? (
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -226,7 +218,7 @@ const ResultsDisplay = ({ result }) => {
                       <TableRow key={r.vehicleId}>
                         <TableCell className="font-medium">{r.vehicleId}</TableCell>
                         <TableCell>{result.vehicles.find(v => v.id === r.vehicleId)?.assignedZone || 'N/A'}</TableCell>
-                        <TableCell>{r.summary.split(' to ')[1]?.split(' ')[0] || 'N/A'}</TableCell>
+                        <TableCell>{r.summary.split(' to Zone ')[1]?.split(' ')[0] || 'N/A'}</TableCell>
                         <TableCell>{r.eta} mins</TableCell>
                       </TableRow>
                     ))}

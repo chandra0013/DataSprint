@@ -256,8 +256,12 @@ export async function runOptimization(
     // 5. Generate AI Explanation
     const assignmentSummary = routes
       .map(
-        (r) =>
-          `Vehicle ${r.vehicleId} from zone ${result.vehicles.find(v => v.id === r.vehicleId)?.assignedZone || 'N/A'} is recommended for reallocation to Zone ${r.summary.split(' to ')[1]?.split(' ')[0] || 'N/A'}. Estimated travel time: ${r.eta} minutes.`
+        (r) => {
+            const vehicle = vehicles.find(v => v.id === r.vehicleId);
+            const fromZone = vehicle?.assignedZone || 'N/A';
+            const toZone = r.summary.split(' to Zone ')[1]?.split(' ')[0] || 'N/A';
+            return `Vehicle ${r.vehicleId} from zone ${fromZone} is reallocated to Zone ${toZone}. ETA: ${r.eta} mins.`
+        }
       )
       .join('\n');
     const idleSummary = finalIdleVehicles.length > 0 ? `\n\nIdle vehicles not reallocated: ${finalIdleVehicles.map((v) => `${v.id} in zone ${v.assignedZone}`).join(', ')}.` : '';
@@ -275,14 +279,14 @@ export async function runOptimization(
     const baseWaitTime = 10 + (dataHash % 10);    // 10-20 min
     const baseProfit = (demands.length * (500 + (dataHash % 500))); // Profit based on demand count
     
-    const utilizationChange = 10 + (dataHash % 15); // 10-25%
-    const waitTimeChange = -1 * (3 + (dataHash % 5)); // -3 to -8 min
+    const utilizationChange = routes.length > 0 ? (10 + (dataHash % 15)) : 0; // 10-25%
+    const waitTimeChange = routes.length > 0 ? (-1 * (3 + (dataHash % 5))) : 0; // -3 to -8 min
     const profitChange = baseProfit * (utilizationChange / 100) * 0.8; // Profit change related to utilization gain
 
     const simResults = {
-        utilization: { value: `${baseUtilization + utilizationChange}%`, change: `+${utilizationChange}% vs. Before`, isPositive: true },
-        waitTime: { value: `${baseWaitTime + waitTimeChange} min`, change: `${waitTimeChange} min vs. Before`, isPositive: true },
-        profit: { value: `₹${(baseProfit + profitChange).toLocaleString('en-IN')}`, change: `+₹${profitChange.toLocaleString('en-IN')} vs. Before`, isPositive: true },
+        utilization: { value: `${baseUtilization + utilizationChange}%`, change: `${utilizationChange >= 0 ? '+' : ''}${utilizationChange}% vs. Before`, isPositive: utilizationChange >= 0 },
+        waitTime: { value: `${baseWaitTime + waitTimeChange} min`, change: `${waitTimeChange} min vs. Before`, isPositive: waitTimeChange <= 0 },
+        profit: { value: `₹${(baseProfit + profitChange).toLocaleString('en-IN')}`, change: `+₹${profitChange.toLocaleString('en-IN')} vs. Before`, isPosition: true },
         spikeComparison: [
             { metric: 'Avg. Wait Time', before: `${baseWaitTime} min`, after: `${baseWaitTime + 4} min`, impact: '+4 min', impactColor: 'text-red-400' },
             { metric: 'Utilization', before: `${baseUtilization}%`, after: `${baseUtilization + 13}%`, impact: '+13%', impactColor: 'text-green-400' },
@@ -291,7 +295,7 @@ export async function runOptimization(
     };
 
 
-    return {
+    const result: OptimizationResult = {
       vehicles,
       demands,
       routes,
@@ -300,6 +304,9 @@ export async function runOptimization(
       mapCenter,
       simulation: simResults,
     };
+
+    return result;
+
   } catch (error) {
     console.error(error);
     return {
