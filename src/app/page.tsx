@@ -2,8 +2,8 @@
 // @ts-nocheck
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import React, { useState, useEffect, useRef, useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import Image from "next/image";
 import {
   APIProvider,
@@ -142,7 +142,7 @@ function AppContent() {
     mapCenter: CITIES['New York'],
   };
 
-  const [state, formAction] = useFormState(runOptimization, initialState);
+  const [state, formAction] = useActionState(runOptimization, initialState);
   
   const handleReset = () => {
     // Reset form and state by changing the key of the form element
