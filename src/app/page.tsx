@@ -1,4 +1,5 @@
 
+
 // @ts-nocheck
 "use client";
 
@@ -604,14 +605,17 @@ export default function Home() {
             </header>
             
             {/* Hero Section */}
-            <div 
-              className="relative flex min-h-screen w-full flex-col overflow-hidden"
-              style={{
-                backgroundImage: `url('https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_juq5itjuq5itjuq5_Nero_AI_Image_Upscaler_Photo.png?updatedAt=1756873165983')`,
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-              }}
-            >
+            <div className="relative flex min-h-screen w-full flex-col overflow-hidden">
+                <video
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  className="absolute top-0 left-0 w-full h-full object-cover z-0"
+                >
+                  <source src="https://ik.imagekit.io/ollvf7fhfm/Generate_a_hyperrealistic_202509042114.mp4?updatedAt=1757001261714" type="video/mp4" />
+                  Your browser does not support the video tag.
+                </video>
                 <div className="absolute inset-0 z-0 bg-black/60"></div>
                 <div className="relative z-10 flex flex-col h-screen justify-start items-center text-white p-8 pt-32">
                     <div className="w-full max-w-4xl text-center">
@@ -643,7 +647,7 @@ export default function Home() {
                 className="absolute top-0 left-0 w-full h-full object-cover z-0"
                 poster="https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_75o8jb75o8jb75o8.png?updatedAt=1756985851709"
               >
-                <source src="https://videos.pexels.com/video-files/3209828/3209828-hd_1920_1080_25fps.mp4" type="video/mp4" />
+                <source src="https://videos.pexels.com/video-files/8571404/8571404-hd_1920_1080_30fps.mp4" type="video/mp4" />
                 Your browser does not support the video tag.
               </video>
               <div className="absolute inset-0 bg-black/70 z-10"></div>
@@ -788,5 +792,7 @@ export default function Home() {
     </div>
   );
 }
+
+    
 
     
