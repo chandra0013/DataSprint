@@ -1,5 +1,4 @@
 
-
 // @ts-nocheck
 "use client";
 
@@ -174,7 +173,7 @@ function DispatchController({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex-grow overflow-y-auto">
-        <form className="space-y-6">
+        <div className="space-y-6">
           <input
             type="hidden"
             name="vehicles"
@@ -264,7 +263,7 @@ function DispatchController({
               {isPending ? "Optimizing..." : "Run Optimization"}
             </Button>
           </div>
-        </form>
+        </div>
       </CardContent>
     </Card>
   );
@@ -378,14 +377,16 @@ function ResultsDisplay({ result, isPending }) {
             </div>
         )
     }
+    
+    const shouldShowResults = result && result.routes && result.routes.length > 0 && result.explanation && !result.explanation.startsWith("No active reallocations");
 
-    if (!result || !result.routes || result.routes.length === 0) {
+    if (!shouldShowResults) {
         return (
             <div className="h-full w-full flex flex-col items-center justify-center text-center bg-background/80 backdrop-blur-sm rounded-lg border border-border/50 p-6">
                 <Bot className="h-12 w-12 text-primary mb-4" />
                 <h3 className="text-xl font-bold">Awaiting Optimization</h3>
                 <p className="text-muted-foreground mt-2 max-w-sm">
-                    {result.explanation && !result.explanation.startsWith("No active reallocations")
+                    {result.explanation 
                       ? result.explanation 
                       : "Upload your fleet and demand data, then click 'Run Optimization' to see the AI-powered recommendations."
                     }
@@ -721,3 +722,5 @@ export default function Home() {
   // Fallback in case state is broken
   return null;
 }
+
+    
