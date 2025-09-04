@@ -658,24 +658,30 @@ export default function Home() {
                 </div>
             </section>
             
-            {/* F1 Theme Section */}
-            <section id="f1-theme" className="py-16 px-12 w-full flex items-center justify-center f1-section">
-              <div className="container max-w-7xl mx-auto grid md:grid-cols-2 gap-12 items-center">
-                <div className="text-white">
-                    <h2 className="text-5xl lg:text-6xl font-bold mb-6 flex items-center gap-4">
-                        <svg className="w-16 h-16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13.46.591a3.116 3.116 0 00-2.92 0L3.18 4.203a3.115 3.115 0 00-1.63 2.76v7.027a3.116 3.116 0 001.557 2.716l7.472 4.417a3.116 3.116 0 003.042 0l7.472-4.417a3.116 3.116 0 001.557-2.716V6.963a3.115 3.115 0 00-1.63-2.76L13.46.59z" fill="currentColor" fillOpacity=".2"></path><path d="M12.353 7.842a.59.59 0 01.378.113l4.31 2.872a.59.59 0 010 .93l-4.31 2.872a.59.59 0 01-.73-.027l-2.07-2.015a.59.59 0 00-.731.027l-2.07 2.015a.59.59 0 01-.73-.027L4.31 11.73a.59.59 0 010-.93l4.31-2.872a.59.59 0 01.73.027l2.07 2.015a.59.59 0 00.731-.027l2.07-2.015a.59.59 0 01.352-.113zm-3.078 4.63l-.78-2.316h-1.423l.78 2.316h1.423zm-.124-3.1h-1.92l.96-2.943.96 2.943zm3.262 3.1l.78-2.316h1.423l-.78 2.316h-1.423zm.124-3.1h1.92l-.96-2.943-.96 2.943z" fill="currentColor"></path></svg>
-                        Why the F1 Theme?
-                    </h2>
-                    <div className="space-y-6 text-xl text-white/80 max-w-xl">
-                      <p>We chose Formula 1 because it's all about <span className="text-primary font-semibold">SPEED</span> and <span className="text-primary font-semibold">OPTIMIZATION</span>—just like what we do for fleet vehicles.</p>
-                      <p>In F1, every millisecond matters. In fleet management, every minute of idle time costs money.</p>
-                      <p>We treat your delivery trucks, taxis, and service vehicles like F1 race cars—optimizing their routes, speed, and efficiency to win the race against competitors.</p>
-                      <p>F1 = <span className="font-bold text-white">Fast</span> + <span className="font-bold text-white">Smart</span>. That's exactly what we make your fleet: Fast deliveries, Smart routing.</p>
-                    </div>
-                </div>
-                <div className="hidden md:flex justify-center items-center">
-                   <Image src="https://ik.imagekit.io/ollvf7fhfm/f1_car_render.png?updatedAt=1757022839958" alt="F1 Car" width={600} height={300} data-ai-hint="F1 car side view" />
-                </div>
+             {/* F1 Theme Section */}
+            <section
+              id="f1-theme"
+              className="relative h-screen w-full flex items-center justify-center overflow-hidden text-white"
+            >
+              <video
+                autoPlay
+                loop
+                muted
+                playsInline
+                className="absolute top-0 left-0 w-full h-full object-cover z-0"
+              >
+                <source src="https://ik.imagekit.io/ollvf7fhfm/The_truck_and_202509050015.mp4?updatedAt=1757011523994" type="video/mp4" />
+                Your browser does not support the video tag.
+              </video>
+              <div className="absolute inset-0 bg-black/70 z-10"></div>
+              <div className="relative z-20 container max-w-4xl mx-auto px-4 lg:px-8 text-center">
+                  <h2 className="text-5xl lg:text-7xl mb-8 font-montserrat font-bold">Why the F1 Theme?</h2>
+                  <ul className="text-xl lg:text-2xl text-white/90 leading-relaxed max-w-3xl mx-auto space-y-4 text-left">
+                      <li>• We chose Formula 1 because it's all about speed and optimization—just like what we do for fleet vehicles.</li>
+                      <li>• In F1, every millisecond matters. In fleet management, every minute of idle time costs money.</li>
+                      <li>• We treat your delivery trucks, taxis, and service vehicles like F1 race cars—optimizing their routes, speed, and efficiency to win the race against competitors.</li>
+                      <li>• F1 = Fast + Smart. That's exactly what we make your fleet: Fast deliveries, Smart routing.</li>
+                  </ul>
               </div>
             </section>
         </div>

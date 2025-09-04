@@ -21,6 +21,7 @@ export default {
         body: ["var(--font-inter)", "sans-serif"],
         'dm-sans': ['var(--font-dm-sans)', 'sans-serif'],
         'telegraf': ['Telegraf', 'sans-serif'],
+        'montserrat': ['var(--font-montserrat)', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",
