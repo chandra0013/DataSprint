@@ -1,11 +1,18 @@
-
-
 // @ts-nocheck
 "use client";
 
 import React, { useState, useActionState, useEffect, useMemo, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import Image from "next/image";
+import {
+  APIProvider,
+  Map,
+  AdvancedMarker,
+  useMap,
+  Pin,
+  MapControl,
+  ControlPosition,
+} from "@vis.gl/react-google-maps";
 import {
   Accordion,
   AccordionContent,
@@ -81,7 +88,64 @@ const initialState: OptimizationResult = {
 // ##### MAP COMPONENTS #######
 // ############################
 
-// All map components have been removed as per the request.
+const MapView = ({ vehicles, demands, routes, center }) => {
+  const map = useMap();
+  const [showRoutes, setShowRoutes] = useState(true);
+
+  // Fit bounds to markers whenever data changes
+  useEffect(() => {
+    if (!map || (!vehicles?.length && !demands?.length)) return;
+    
+    const bounds = new google.maps.LatLngBounds();
+    vehicles.forEach((v) => bounds.extend(v.position));
+    demands.forEach((d) => bounds.extend(d.position));
+
+    if (bounds.isEmpty()) {
+       map.setCenter(center);
+       map.setZoom(11);
+    } else {
+       map.fitBounds(bounds);
+    }
+
+  }, [map, vehicles, demands, center]);
+
+  const mapOptions = {
+    disableDefaultUI: true,
+    gestureHandling: "greedy",
+    mapId: "e91a67a9426f8698",
+  };
+
+  const getVehicleColor = (vehicle) => {
+    if (routes.some(r => r.vehicleId === vehicle.id)) return "#4A90E2"; // Blue if on a route
+    if (vehicle.status === 'idle') return "#4CAF50"; // Green for idle
+    if (vehicle.status === 'busy') return "#F44336"; // Red for busy
+    return "#9E9E9E"; // Gray for maintenance/other
+  }
+
+  return (
+    <Map {...mapOptions} center={center} zoom={11} className="h-full w-full rounded-lg">
+      {vehicles.map((vehicle) => (
+        <AdvancedMarker key={vehicle.id} position={vehicle.position} title={`Vehicle ${vehicle.id}`}>
+          <Pin
+            background={getVehicleColor(vehicle)}
+            borderColor={"#fff"}
+            glyphColor={"#fff"}
+          >
+            <Car />
+          </Pin>
+        </AdvancedMarker>
+      ))}
+      {demands.map((demand) => (
+        <AdvancedMarker key={demand.id} position={demand.position} title={`Demand ${demand.id}`}>
+          <Pin background={"#FBBC04"} borderColor={"#000"}>
+            <Package />
+          </Pin>
+        </AdvancedMarker>
+      ))}
+    </Map>
+  );
+};
+
 
 // ############################
 // #### RESULTS DISPLAY #######
@@ -470,6 +534,11 @@ export default function Home() {
       });
     }
   }, [result?.error, toast]);
+
+  // Derive map center from the result if available, otherwise use selected city
+  const mapCenter = useMemo(() => {
+    return result?.mapCenter || city.center;
+  }, [result?.mapCenter, city.center]);
   
   const handleScrollTo = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -534,14 +603,14 @@ export default function Home() {
             <section id="features" className="py-20 lg:py-32 bg-muted/20">
                 <div className="container max-w-6xl mx-auto px-4 text-center">
                     <h2 className="text-3xl lg:text-4xl font-bold mb-12">Why Choose Fle-w?</h2>
-                    <div className="relative w-full aspect-[16/9] max-w-5xl mx-auto">
+                    <div className="relative w-full max-w-5xl mx-auto" style={{aspectRatio: '16/9'}}>
                         <Image
                             src="https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_kx4rhkx4rhkx4rhk%20(1).png?updatedAt=1756957820467"
                             alt="Race track with features"
                             layout="fill"
-                            objectFit="cover"
+                            objectFit="contain"
                         />
-                        <div className="absolute inset-0 flex items-center justify-center gap-[2%] px-[5%]">
+                         <div className="absolute inset-0 flex items-center justify-center gap-[2%] px-[5%]">
                             <FeatureCard
                                 icon={<Zap size={24} />}
                                 title="AI-Powered Optimization"
@@ -631,12 +700,13 @@ export default function Home() {
 
             {/* Column 2: Map and Results */}
             <div className="lg:col-span-2 h-full flex flex-col gap-4 overflow-y-auto">
-                 <div className="flex-grow bg-muted/30 rounded-lg overflow-hidden flex items-center justify-center text-muted-foreground">
-                    <div className="text-center">
-                        <MapIcon className="mx-auto h-12 w-12" />
-                        <h3 className="mt-2 text-sm font-medium">Map View Removed</h3>
-                        <p className="mt-1 text-sm">The map will be re-implemented shortly.</p>
-                    </div>
+                 <div className="flex-grow bg-muted/30 rounded-lg overflow-hidden">
+                     <MapView
+                      vehicles={vehicles}
+                      demands={demands}
+                      routes={result?.routes || []}
+                      center={mapCenter}
+                    />
                  </div>
                 <div className="flex-shrink-0 overflow-y-auto">
                     <ResultsDisplay result={result} />

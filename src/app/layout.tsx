@@ -4,6 +4,7 @@ import './globals.css';
 import { cn } from '@/lib/utils';
 import { Header } from '@/components/header';
 import { Space_Grotesk, Inter, Playfair_Display } from 'next/font/google';
+import { MapsProvider } from './maps-provider';
 
 const spaceGrotesk = Space_Grotesk({ 
   subsets: ['latin'],
@@ -40,7 +41,9 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Playfair+Display:wght@700&family=Source+Code+Pro:wght@400;500&display=swap" rel="stylesheet" />
       </head>
       <body className={cn('font-body antialiased', spaceGrotesk.variable, inter.variable, playfairDisplay.variable)}>
-        {children}
+        <MapsProvider>
+          {children}
+        </MapsProvider>
         <Toaster />
       </body>
     </html>
