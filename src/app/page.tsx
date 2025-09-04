@@ -91,7 +91,6 @@ const initialState: OptimizationResult = {
 
 const MapView = ({ vehicles, demands, routes, center }) => {
   const map = useMap();
-  const [showRoutes, setShowRoutes] = useState(true);
 
   // Fit bounds to markers whenever data changes
   useEffect(() => {
@@ -604,12 +603,12 @@ export default function Home() {
             <section id="features" className="py-20 lg:py-32 bg-muted/20">
                 <div className="container max-w-6xl mx-auto px-4 text-center">
                     <h2 className="text-3xl lg:text-4xl font-bold mb-12">Why Choose Fle-w?</h2>
-                    <div className="relative w-full max-w-5xl mx-auto" style={{aspectRatio: '16/9'}}>
+                    <div className="relative w-full max-w-5xl mx-auto aspect-video">
                         <Image
                             src="https://ik.imagekit.io/ollvf7fhfm/ChatGPT%20Image%20Sep%204,%202025,%2010_48_50%20AM_Nero_AI_Image_Upscaler_Photo.png?updatedAt=1756963582758"
                             alt="Race track with features"
                             layout="fill"
-                            objectFit="contain"
+                            objectFit="cover"
                         />
                          <div className="absolute inset-0 flex items-center justify-center gap-[2%] px-[5%]">
                             <FeatureCard
@@ -702,12 +701,14 @@ export default function Home() {
             {/* Column 2: Map and Results */}
             <div className="lg:col-span-2 h-full flex flex-col gap-4 overflow-y-auto">
                  <div className="flex-grow bg-muted/30 rounded-lg overflow-hidden">
-                     <MapView
-                      vehicles={vehicles}
-                      demands={demands}
-                      routes={result?.routes || []}
-                      center={mapCenter}
-                    />
+                     <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY!}>
+                         <MapView
+                          vehicles={vehicles}
+                          demands={demands}
+                          routes={result?.routes || []}
+                          center={mapCenter}
+                        />
+                     </APIProvider>
                  </div>
                 <div className="flex-shrink-0 overflow-y-auto">
                     <ResultsDisplay result={result} />
