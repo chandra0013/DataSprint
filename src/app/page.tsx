@@ -232,7 +232,7 @@ const ResultsDisplay = ({ result }) => {
             </CardContent>
           </Card>
           
-          {result.explanation && (
+          {result.explanation && result.routes?.length > 0 && (
               <Card className="bg-background/30">
                   <CardHeader>
                       <CardTitle className="flex items-center gap-2 text-lg">
@@ -594,6 +594,7 @@ export default function Home() {
                     <div className="flex flex-1 items-center justify-end space-x-6 text-sm">
                         <a href="#about" onClick={(e) => { e.preventDefault(); handleScrollTo('about'); }} className="transition-colors hover:text-primary">About</a>
                         <a href="#features" onClick={(e) => { e.preventDefault(); handleScrollTo('features'); }} className="transition-colors hover:text-primary">Features</a>
+                        <a href="#f1-theme" onClick={(e) => { e.preventDefault(); handleScrollTo('f1-theme'); }} className="transition-colors hover:text-primary">Why F1?</a>
                         <Button onClick={() => setAppState('selecting_mode')}>Get Started</Button>
                     </div>
                 </div>
@@ -666,6 +667,19 @@ export default function Home() {
                         />
                     </div>
                 </div>
+            </section>
+            
+            {/* F1 Theme Section */}
+            <section id="f1-theme" className="h-screen w-full flex items-center justify-center f1-section">
+              <div className="container max-w-5xl mx-auto text-center px-4 text-white">
+                  <h2 className="text-6xl lg:text-8xl font-bold mb-12">🏎️ Why the F1 Theme?</h2>
+                  <div className="space-y-8 text-2xl lg:text-3xl text-white/80 max-w-4xl mx-auto">
+                      <p>"We chose Formula 1 because F1 cars are all about <span className="text-primary font-semibold">SPEED</span> and <span className="text-primary font-semibold">OPTIMIZATION</span> - just like what we do for fleet vehicles."</p>
+                      <p>"In F1, every millisecond matters. In fleet management, every minute of idle time costs money."</p>
+                      <p>"We treat your delivery trucks, taxis, and service vehicles like F1 race cars - optimizing their routes, speed, and efficiency to win the race against competitors."</p>
+                      <p>"F1 = <span className="font-bold text-white">Fast</span> + <span className="font-bold text-white">Smart</span>. That's exactly what we make your fleet: Fast deliveries, Smart routing."</p>
+                  </div>
+              </div>
             </section>
         </div>
       )
