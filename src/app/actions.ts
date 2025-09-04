@@ -1,18 +1,21 @@
+
 // @ts-nocheck
 'use server';
 
 import { z } from 'zod';
-import type { OptimizationResult, Vehicle, Demand, RouteInfo, OptimizationConfig } from '@/lib/data';
+import type { OptimizationResult, Vehicle, Demand, RouteInfo, Allocation } from '@/lib/data';
 import { CITIES } from '@/lib/data';
 import { explainRouteAssignments } from '@/ai/flows/explain-route-assignments';
 import { getWeather } from '@/services/weather';
+import fs from 'fs/promises';
+import path from 'path';
+import Papa from 'papaparse';
 
 const FormSchema = z.object({
   city: z.string(),
-  vehicles: z.string(), // JSON string of vehicle objects
-  demands: z.string(),  // JSON string of demand objects
   useTraffic: z.string().transform(v => v === 'true'),
   useWeather: z.string().transform(v => v === 'true'),
+  currentTime: z.string(), // ISO string
 });
 
 // Haversine distance calculation
@@ -26,54 +29,18 @@ function getDistance(pos1: { lat: number; lng: number }, pos2: { lat: number; ln
   const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-  return R * c; // in metres
+  return R * c / 1000; // in km
 }
 
-// Mocked polyline decoding since the library is client-side
-function decodePolyline(encodedPath: string) {
-    let index = 0, len = encodedPath.length;
-    let lat = 0, lng = 0;
-    const path = [];
-
-    while (index < len) {
-        let b, shift = 0, result = 0;
-        do {
-            b = encodedPath.charCodeAt(index++) - 63;
-            result |= (b & 0x1f) << shift;
-            shift += 5;
-        } while (b >= 0x20);
-        const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
-        lat += dlat;
-
-        shift = 0;
-        result = 0;
-        do {
-            b = encodedPath.charCodeAt(index++) - 63;
-            result |= (b & 0x1f) << shift;
-            shift += 5;
-        } while (b >= 0x20);
-        const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
-        lng += dlng;
-
-        path.push({lat: lat / 1e5, lng: lng / 1e5});
-    }
-    return path;
-}
-
-
-async function getDirections(origin: any, destination: any, waypoints: any[] = [], useTraffic: boolean) {
+async function getDirections(origin: any, destination: any, useTraffic: boolean) {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
       throw new Error('Google Maps API key is missing.');
     }
-    const waypointsString = waypoints.map(wp => `via:${wp.lat},${wp.lng}`).join('|');
     let url = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&key=${apiKey}`;
-    if (waypointsString) {
-        url += `&waypoints=${waypointsString}`;
-    }
 
     if (useTraffic) {
-        url += `&departure_time=now`; // Add traffic consideration
+        url += `&departure_time=now`;
     }
 
     const response = await fetch(url);
@@ -81,53 +48,54 @@ async function getDirections(origin: any, destination: any, waypoints: any[] = [
 
     if (data.status !== 'OK') {
         console.error('Directions API error:', data.error_message, data.status);
-        // Fallback to straight line if directions fail, but this shouldn't happen with valid keys/APIs enabled.
-        const allPoints = [origin, ...waypoints, destination];
-        const distance = allPoints.reduce((dist, point, i) => {
-            if (i === 0) return 0;
-            return dist + getDistance(allPoints[i-1], point);
-        }, 0);
+        const distance = getDistance(origin, destination) * 1000; // in meters
         return {
-            path: allPoints,
             distance: distance,
-            duration: 0,
-            duration_in_traffic: 0,
-            legs: [],
-            summary: "Directions service failed. Using straight line."
+            duration: distance / 15, // Assume avg speed of 15m/s (~54km/h)
+            summary: "Directions API Failed"
         };
     }
     
-    const route = data.routes[0];
-    const path = decodePolyline(route.overview_polyline.points);
-    
+    const route = data.routes[0].legs[0];
     return {
-        path: path,
-        distance: route.legs.reduce((acc: number, leg: any) => acc + leg.distance.value, 0),
-        duration: route.legs.reduce((acc: number, leg: any) => acc + leg.duration.value, 0), // in seconds
-        duration_in_traffic: route.legs.reduce((acc: number, leg: any) => acc + (leg.duration_in_traffic?.value || leg.duration.value), 0),
-        legs: route.legs.map((leg: any) => ({
-          summary: leg.start_address + " to " + leg.end_address,
-          distance: leg.distance.text,
-          duration: leg.duration_in_traffic?.text || leg.duration.text
-        })),
+        distance: route.distance.value, // in meters
+        duration: useTraffic ? route.duration_in_traffic.value : route.duration.value, // in seconds
         summary: route.summary,
     };
 }
 
-// Simple hash function to create a pseudo-random but deterministic number
-function simpleHash(str: string): number {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-        const char = str.charCodeAt(i);
-        hash = (hash << 5) - hash + char;
-        hash |= 0; // Convert to 32bit integer
-    }
-    return Math.abs(hash);
+
+async function loadFleetData(): Promise<Vehicle[]> {
+    const filePath = path.join(process.cwd(), 'data', 'fleet_vehicles.json');
+    const fileContent = await fs.readFile(filePath, 'utf-8');
+    const data = JSON.parse(fileContent);
+    return data.vehicles.map((v: any) => ({
+        ...v,
+        position: { lat: v.lat, lng: v.lon },
+        fuelLevel: v.fuel,
+    }));
 }
 
+async function loadDemandData(): Promise<Demand[]> {
+    const filePath = path.join(process.cwd(), 'data', 'demand_requests.csv');
+    const fileContent = await fs.readFile(filePath, 'utf-8');
+    const parsed = Papa.parse(fileContent, { header: true });
+
+    return parsed.data.map((d: any) => ({
+        id: d.request_id,
+        pickup: { lat: parseFloat(d.pickup_lat), lng: parseFloat(d.pickup_lon) },
+        drop: { lat: parseFloat(d.drop_lat), lng: parseFloat(d.drop_lon) },
+        requestTime: new Date(d.request_time),
+        type: d.type,
+        priority: parseInt(d.priority, 10),
+        status: 'pending',
+        zone: d.zone,
+        passengers: parseInt(d.passengers, 10) || 1
+    }));
+}
 
 export async function runOptimization(
-  prevState: OptimizationResult | undefined,
+  prevState: OptimizationResult,
   formData: FormData
 ): Promise<OptimizationResult> {
   try {
@@ -137,172 +105,113 @@ export async function runOptimization(
     if (!validatedFields.success) {
       console.log(validatedFields.error.errors)
       return {
-        ...prevState!,
+        ...prevState,
         error: validatedFields.error.errors.map((e) => e.message).join(', '),
       };
     }
 
     const { 
         city,
-        vehicles: vehicleData, 
-        demands: demandData,
         useTraffic,
         useWeather,
+        currentTime: currentTimeISO
     } = validatedFields.data;
 
-    // 1. Determine map center
-    const mapCenter = CITIES[city] || { lat: 20.5937, lng: 78.9629 }; // Default to India center
+    const currentTime = new Date(currentTimeISO);
+    const newTime = new Date(currentTime.getTime() + 5 * 60000); // Advance time by 5 minutes
 
-    // 2. Parse vehicles and demands
-    const vehicleInputs = JSON.parse(vehicleData) as Vehicle[];
-    if (vehicleInputs.length === 0) {
-        return {
-            ...prevState!,
-            error: "Please add at least one vehicle to the map.",
-        }
-    }
-    const vehicles: Vehicle[] = vehicleInputs.map((data, i) => ({
-        ...data,
-        id: data.id || `V${i + 1}`,
-    }));
+    const vehicles = prevState.vehicles.length > 0 ? prevState.vehicles : await loadFleetData();
+    const demands = prevState.demands.length > 0 ? prevState.demands : await loadDemandData();
+    const allocations = prevState.allocations || [];
+    const logs = prevState.logs || [];
     
-    const demandInputs = JSON.parse(demandData) as Demand[];
-    if (demandInputs.length === 0) {
-        return {
-            ...prevState!,
-            error: "Please add at least one demand location to the map.",
-        }
-    }
-    const demands: Demand[] = demandInputs.map((data, i) => ({
-        ...data,
-        id: data.id || `D${i + 1}`,
-    }));
-
-    // 3. Dynamic Vehicle Reallocation Algorithm
-    const routes: RouteInfo[] = [];
-    const idleVehicles = vehicles.filter(v => v.status === 'idle' && v.fuelLevel > 50);
-
-    // Calculate demand hotspots
-    const demandByZone: Record<string, Demand[]> = demands.reduce((acc, d) => {
-        acc[d.zone] = acc[d.zone] || [];
-        acc[d.zone].push(d);
-        return acc;
-    }, {});
+    // Process demands that are due
+    const activeDemands = demands.filter(d => d.requestTime <= newTime && d.status === 'pending');
     
-    // Sort zones by demand count
-    const sortedZones = Object.keys(demandByZone).sort((a, b) => demandByZone[b].length - demandByZone[a].length);
-    
-    // Find zone centers
-    const zoneCenters: Record<string, { lat: number, lng: number }> = {};
-    for (const zone of sortedZones) {
-        const zoneDemands = demandByZone[zone];
-        const avgLat = zoneDemands.reduce((sum, d) => sum + d.position.lat, 0) / zoneDemands.length;
-        const avgLng = zoneDemands.reduce((sum, d) => sum + d.position.lng, 0) / zoneDemands.length;
-        zoneCenters[zone] = { lat: avgLat, lng: avgLng };
+    if (activeDemands.length > 0) {
+        logs.push(`[${newTime.toLocaleTimeString()}] Processing ${activeDemands.length} new demand(s).`);
+    } else {
+        logs.push(`[${newTime.toLocaleTimeString()}] No new demands. Checking simulation state.`);
     }
 
-    const reallocatedVehicleIds = new Set<string>();
-
-    for (const zone of sortedZones) {
-        const targetDemandCount = demandByZone[zone].length;
-        const vehiclesInZone = vehicles.filter(v => v.assignedZone === zone).length;
+    for (const demand of activeDemands) {
+        const availableVehicles = vehicles.filter(v => v.status === 'idle' && v.fuelLevel > 30);
         
-        // Simple logic: if a zone has high demand and not enough vehicles, find the best one to send.
-        // A more complex model would use a demand-to-vehicle ratio.
-        if (targetDemandCount > vehiclesInZone) {
-            let bestVehicleForReallocation: { vehicle: Vehicle, directions: any, eta: number } | null = null;
+        if (availableVehicles.length === 0) {
+            logs.push(`[${newTime.toLocaleTimeString()}] ⚠️ No available vehicles for demand ${demand.id}.`);
+            demand.status = 'unassigned';
+            continue;
+        }
+
+        let bestVehicle = null;
+        let bestScore = -Infinity;
+        let bestVehicleInfo = {};
+
+        for (const vehicle of availableVehicles) {
+            if (vehicle.capacity < demand.passengers) continue;
+
+            const distance = getDistance(vehicle.position, demand.pickup); // in km
+
+            // Get real-time data multipliers
+            const trafficData = useTraffic ? await getDirections(vehicle.position, demand.pickup, true) : { duration: (distance * 1000) / 15 };
+            const weatherData = useWeather ? await getWeather(demand.pickup) : { delayFactor: 1.0, summary: "Not considered" };
             
-            for (const vehicle of idleVehicles) {
-                 if (reallocatedVehicleIds.has(vehicle.id)) continue; // Already reallocated
-                 if (vehicle.assignedZone === zone) continue; // Already in the target zone
+            const travelTime = (trafficData.duration * weatherData.delayFactor) / 60; // in minutes
 
-                const directions = await getDirections(vehicle.position, zoneCenters[zone], [], useTraffic);
-                let etaSeconds = useTraffic ? directions.duration_in_traffic : directions.duration;
-                
-                if (!bestVehicleForReallocation || etaSeconds < bestVehicleForReallocation.eta) {
-                    bestVehicleForReallocation = { vehicle, directions, eta: etaSeconds };
-                }
+            // Scoring (lower is better, so we use negative scores for maximization)
+            const distanceScore = -distance * 0.4;
+            const zoneScore = (vehicle.assignedZone === demand.zone ? 1 : 0) * 0.25;
+            const fuelScore = (vehicle.fuelLevel / 100) * 0.20;
+            const capacityScore = (1 - (Math.abs(vehicle.capacity - demand.passengers) / 10)) * 0.15; // penalize large differences
+            
+            const finalScore = distanceScore + zoneScore + fuelScore + capacityScore;
+
+            if (finalScore > bestScore) {
+                bestScore = finalScore;
+                bestVehicle = vehicle;
+                bestVehicleInfo = { distance, travelTime, weatherSummary: weatherData.summary, finalScore };
             }
+        }
 
-            if (bestVehicleForReallocation) {
-                const { vehicle, directions } = bestVehicleForReallocation;
-                let etaSeconds = bestVehicleForReallocation.eta;
-
-                 let weatherSummary = "Not considered.";
-                 if (useWeather) {
-                    const weatherData = await getWeather(zoneCenters[zone]);
-                    etaSeconds *= weatherData.delayFactor;
-                    weatherSummary = weatherData.summary;
+        if (bestVehicle) {
+            // Assign vehicle
+            bestVehicle.status = 'busy';
+            demand.status = 'assigned';
+            
+            const newAllocation: Allocation = {
+                id: `A${allocations.length + 1}`,
+                vehicleId: bestVehicle.id,
+                demandId: demand.id,
+                status: 'active',
+                created_at: newTime,
+                reasoning: `Assigned due to best score (${bestScore.toFixed(2)}). Factors: Distance ${bestVehicleInfo.distance.toFixed(2)}km, Zone match: ${bestVehicle.assignedZone === demand.zone}, Fuel: ${bestVehicle.fuelLevel}%.`,
+                route: {
+                  vehicleToPickup: {
+                    distance: bestVehicleInfo.distance,
+                    eta: bestVehicleInfo.travelTime
+                  }
                 }
-                
-                routes.push({
-                    vehicleId: vehicle.id,
-                    demands: [], // This is a reallocation, not a delivery route
-                    route: directions.path,
-                    distance: directions.distance,
-                    eta: Math.round(etaSeconds / 60),
-                    legs: [{ summary: `Reallocation from ${vehicle.assignedZone} to ${zone}`, distance: directions.distance, duration: `${Math.round(etaSeconds / 60)} mins` }],
-                    summary: `Reallocate to Zone ${zone} to meet high demand.`,
-                });
-                
-                reallocatedVehicleIds.add(vehicle.id);
-            }
+            };
+            allocations.push(newAllocation);
+            logs.push(`[${newTime.toLocaleTimeString()}] ✅ Assigned ${bestVehicle.id} to demand ${demand.id} (Priority: ${demand.priority}).`);
+
+        } else {
+            demand.status = 'unassigned';
+            logs.push(`[${newTime.toLocaleTimeString()}] ⚠️ No suitable vehicle for demand ${demand.id}.`);
         }
     }
     
-    const finalIdleVehicles = vehicles.filter(v => !reallocatedVehicleIds.has(v.id));
+    // Update map center
+    const mapCenter = CITIES[city] || { lat: 17.385044, lng: 78.486671 };
 
-
-    // 5. Generate AI Explanation
-    const assignmentSummary = routes
-      .map(
-        (r) => {
-            const vehicle = vehicles.find(v => v.id === r.vehicleId);
-            const fromZone = vehicle?.assignedZone || 'N/A';
-            const toZone = r.summary.split(' to Zone ')[1]?.split(' ')[0] || 'N/A';
-            return `Vehicle ${r.vehicleId} from zone ${fromZone} is reallocated to Zone ${toZone}. ETA: ${r.eta} mins.`
-        }
-      )
-      .join('\n');
-    const idleSummary = finalIdleVehicles.length > 0 ? `\n\nIdle vehicles not reallocated: ${finalIdleVehicles.map((v) => `${v.id} in zone ${v.assignedZone}`).join(', ')}.` : '';
-    const configSummary = `\n\nConfiguration: Traffic simulation is ${useTraffic ? 'ON' : 'OFF'}. Weather forecast is ${useWeather ? 'ON' : 'OFF'}.`;
-    
-    const explanationInput = `${assignmentSummary}${idleSummary}${configSummary}`;
-    const aiResult = await explainRouteAssignments({ vehicleAssignments: explanationInput });
-
-    // DYNAMIC SIMULATION RESULTS
-    // Create a unique hash based on the input data to seed the randomization
-    const dataHash = simpleHash(vehicleData + demandData);
-    
-    // Base values
-    const baseUtilization = 40 + (dataHash % 30); // 40-70%
-    const baseWaitTime = 10 + (dataHash % 10);    // 10-20 min
-    const baseProfit = (demands.length * (500 + (dataHash % 500))); // Profit based on demand count
-    
-    const utilizationChange = routes.length > 0 ? (10 + (dataHash % 15)) : 0; // 10-25%
-    const waitTimeChange = routes.length > 0 ? (-1 * (3 + (dataHash % 5))) : 0; // -3 to -8 min
-    const profitChange = baseProfit * (utilizationChange / 100) * 0.8; // Profit change related to utilization gain
-
-    const simResults = {
-        utilization: { value: `${baseUtilization + utilizationChange}%`, change: `${utilizationChange >= 0 ? '+' : ''}${utilizationChange}% vs. Before`, isPositive: utilizationChange >= 0 },
-        waitTime: { value: `${baseWaitTime + waitTimeChange} min`, change: `${waitTimeChange} min vs. Before`, isPositive: waitTimeChange <= 0 },
-        profit: { value: `₹${(baseProfit + profitChange).toLocaleString('en-IN')}`, change: `+₹${profitChange.toLocaleString('en-IN')} vs. Before`, isPositive: true },
-        spikeComparison: [
-            { metric: 'Avg. Wait Time', before: `${baseWaitTime} min`, after: `${baseWaitTime + 4} min`, impact: '+4 min', impactColor: 'text-red-400' },
-            { metric: 'Utilization', before: `${baseUtilization}%`, after: `${baseUtilization + 13}%`, impact: '+13%', impactColor: 'text-green-400' },
-            { metric: 'Projected Profit', before: `₹${baseProfit.toLocaleString('en-IN')}`, after: `₹${(baseProfit - 7000).toLocaleString('en-IN')}`, impact: `-₹7,000`, impactColor: 'text-red-400' },
-        ]
-    };
-
-
+    // Final result
     const result: OptimizationResult = {
       vehicles,
       demands,
-      routes,
-      idleVehicles: finalIdleVehicles,
-      explanation: aiResult.explanation,
+      allocations,
+      logs,
+      currentTime: newTime.toISOString(),
       mapCenter,
-      simulation: simResults,
     };
 
     return result;
@@ -311,7 +220,7 @@ export async function runOptimization(
     console.error(error);
     return {
       ...prevState!,
-      error: 'An unexpected error occurred. Please check your API key, enabled APIs, and data format, then try again.',
+      error: `An unexpected error occurred: ${error.message}. Please check data files and try again.`,
     };
   }
 }

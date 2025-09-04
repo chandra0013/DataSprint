@@ -1,7 +1,8 @@
+
 export type Vehicle = {
   id: string;
   position: { lat: number; lng: number };
-  status: 'idle' | 'busy' | 'reallocating' | 'maintenance';
+  status: 'idle' | 'busy' | 'maintenance';
   capacity: number;
   fuelLevel: number; // as a percentage, e.g., 85
   assignedZone: string;
@@ -9,58 +10,42 @@ export type Vehicle = {
 
 export type Demand = {
   id: string;
-  position: { lat: number; lng: number };
   pickup: { lat: number; lng: number };
   drop: { lat: number; lng: number };
+  requestTime: Date;
   passengers: number;
-  priority: 'low' | 'medium' | 'high';
+  priority: number;
   zone: string;
-  parcels: number; // for delivery mode
+  status: 'pending' | 'assigned' | 'unassigned' | 'completed';
 };
 
-export type RouteLeg = {
-    summary: string;
-    distance: string;
-    duration: string;
-}
-
-export type RouteInfo = {
+export type Allocation = {
+  id: string;
   vehicleId: string;
-  route: { lat: number; lng: number }[];
-  demands: Demand[];
-  distance: number; // in meters
-  eta: number; // in minutes
-  legs: RouteLeg[];
-  summary: string;
+  demandId: string;
+  status: 'active' | 'completed';
+  created_at: Date;
+  reasoning: string;
+  route: {
+    vehicleToPickup: {
+      distance: number; // km
+      eta: number; // minutes
+    }
+  }
 };
-
-export type SpikeComparisonRow = {
-  metric: string;
-  before: string;
-  after: string;
-  impact: string;
-  impactColor: string;
-};
-
-export type SimulationData = {
-    utilization: { value: string; change: string; isPositive: boolean };
-    waitTime: { value: string; change: string; isPositive: boolean };
-    profit: { value: string; change: string; isPositive: boolean };
-    spikeComparison: SpikeComparisonRow[];
-}
 
 export type OptimizationResult = {
   vehicles: Vehicle[];
   demands: Demand[];
-  routes: RouteInfo[];
-  idleVehicles: Vehicle[];
-  explanation: string;
+  allocations: Allocation[];
+  logs: string[];
   mapCenter: { lat: number; lng: number };
   error?: string;
-  simulation?: SimulationData;
+  currentTime: string; // ISO string
 };
 
-export const CITIES = {
+export const CITIES: Record<string, { lat: number, lng: number }> = {
+  'Hyderabad': { lat: 17.385044, lng: 78.486671 },
   'New York': { lat: 40.7128, lng: -74.0060 },
   'San Francisco': { lat: 37.7749, lng: -122.4194 },
   'London': { lat: 51.5072, lng: -0.1276 },
