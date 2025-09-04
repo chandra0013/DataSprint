@@ -539,26 +539,26 @@ export default function Home() {
                             src="https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_kx4rhkx4rhkx4rhk%20(1).png?updatedAt=1756957820467"
                             alt="Race track with features"
                             layout="fill"
-                            objectFit="contain"
+                            objectFit="cover"
                         />
-                        <div className="absolute inset-0 flex items-center justify-center gap-[5%]">
+                        <div className="absolute inset-0 flex items-center justify-center gap-[2%] px-[5%]">
                             <FeatureCard
                                 icon={<Zap size={24} />}
                                 title="AI-Powered Optimization"
                                 description="Leverage a sophisticated greedy algorithm and GenAI to find the most efficient vehicle-to-demand assignments."
-                                className="w-[22%] relative left-[-2%]"
+                                className="w-1/3"
                             />
                             <FeatureCard
                                 icon={<MapIcon size={24} />}
                                 title="Real-Time Simulation"
                                 description="Visualize your entire dispatch plan on an interactive map and toggle simulations for traffic and weather."
-                                 className="w-[22%] relative top-[2%]"
+                                 className="w-1/3"
                             />
                             <FeatureCard
                                 icon={<Sparkles size={24} />}
                                 title="Multi-Mode Flexibility"
                                 description="Tailor the simulation to your specific industry, from e-commerce delivery to ride-sharing."
-                                className="w-[22%] relative right-[-2%]"
+                                className="w-1/3"
                             />
                         </div>
                     </div>
