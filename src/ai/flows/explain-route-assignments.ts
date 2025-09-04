@@ -35,7 +35,9 @@ const prompt = ai.definePrompt({
 
 Explain *why* certain idle vehicles were chosen to be moved to different zones, focusing on the goal of proactively balancing supply with demand.
 
-Mention which zones were identified as "high demand" and which vehicles are being sent to cover them. Also, explicitly state which idle vehicles were *not* reallocated and why (e.g., they were already in a balanced zone or another vehicle was closer).
+Mention which zones were identified as "high demand" and which vehicles are being sent to cover them. Also, explicitly state which idle vehicles were *not* reallocated and why (e.g., they were already in a balanced zone, another vehicle was closer, or they had low fuel).
+
+Based on the input, generate a narrative explanation. Be direct and clear.
 
 Vehicle Reallocation Information: {{{vehicleAssignments}}}`,
 });
@@ -47,8 +49,8 @@ const explainRouteAssignmentsFlow = ai.defineFlow(
     outputSchema: ExplainRouteAssignmentsOutputSchema,
   },
   async input => {
-    // If the input is empty or just contains idle vehicles, provide a default message.
-    if (!input.vehicleAssignments.trim() || input.vehicleAssignments.includes('Idle vehicles')) {
+    // If the input is empty or only contains idle vehicles without reallocations, provide a default message.
+    if (!input.vehicleAssignments.trim() || !input.vehicleAssignments.includes("is recommended for reallocation")) {
          return { explanation: "No active reallocations were recommended. This could be because the current fleet distribution already matches demand, or there were no high-demand zones identified that required additional vehicles." };
     }
     const {output} = await prompt(input);

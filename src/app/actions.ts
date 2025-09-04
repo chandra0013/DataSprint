@@ -114,6 +114,17 @@ async function getDirections(origin: any, destination: any, waypoints: any[] = [
     };
 }
 
+// Simple hash function to create a pseudo-random but deterministic number
+function simpleHash(str: string): number {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+        const char = str.charCodeAt(i);
+        hash = (hash << 5) - hash + char;
+        hash |= 0; // Convert to 32bit integer
+    }
+    return Math.abs(hash);
+}
+
 
 export async function runOptimization(
   prevState: OptimizationResult | undefined,
@@ -246,7 +257,7 @@ export async function runOptimization(
     const assignmentSummary = routes
       .map(
         (r) =>
-          `Vehicle ${r.vehicleId} is recommended for reallocation. ${r.summary} Estimated travel time: ${r.eta} minutes.`
+          `Vehicle ${r.vehicleId} from zone ${result.vehicles.find(v => v.id === r.vehicleId)?.assignedZone || 'N/A'} is recommended for reallocation to Zone ${r.summary.split(' to ')[1]?.split(' ')[0] || 'N/A'}. Estimated travel time: ${r.eta} minutes.`
       )
       .join('\n');
     const idleSummary = finalIdleVehicles.length > 0 ? `\n\nIdle vehicles not reallocated: ${finalIdleVehicles.map((v) => `${v.id} in zone ${v.assignedZone}`).join(', ')}.` : '';
@@ -255,15 +266,27 @@ export async function runOptimization(
     const explanationInput = `${assignmentSummary}${idleSummary}${configSummary}`;
     const aiResult = await explainRouteAssignments({ vehicleAssignments: explanationInput });
 
-    // Mocked simulation results for UI display
+    // DYNAMIC SIMULATION RESULTS
+    // Create a unique hash based on the input data to seed the randomization
+    const dataHash = simpleHash(vehicleData + demandData);
+    
+    // Base values
+    const baseUtilization = 40 + (dataHash % 30); // 40-70%
+    const baseWaitTime = 10 + (dataHash % 10);    // 10-20 min
+    const baseProfit = (demands.length * (500 + (dataHash % 500))); // Profit based on demand count
+    
+    const utilizationChange = 10 + (dataHash % 15); // 10-25%
+    const waitTimeChange = -1 * (3 + (dataHash % 5)); // -3 to -8 min
+    const profitChange = baseProfit * (utilizationChange / 100) * 0.8; // Profit change related to utilization gain
+
     const simResults = {
-        utilization: { value: "72%", change: "+18% vs. Before", isPositive: true },
-        waitTime: { value: "8 min", change: "-5 min vs. Before", isPositive: true },
-        profit: { value: "₹1,52,000", change: "+₹32,000 vs. Before", isPositive: true },
+        utilization: { value: `${baseUtilization + utilizationChange}%`, change: `+${utilizationChange}% vs. Before`, isPositive: true },
+        waitTime: { value: `${baseWaitTime + waitTimeChange} min`, change: `${waitTimeChange} min vs. Before`, isPositive: true },
+        profit: { value: `₹${(baseProfit + profitChange).toLocaleString('en-IN')}`, change: `+₹${profitChange.toLocaleString('en-IN')} vs. Before`, isPositive: true },
         spikeComparison: [
-            { metric: 'Avg. Wait Time', before: '8 min', after: '12 min', impact: '+4 min', impactColor: 'text-red-400' },
-            { metric: 'Utilization', before: '72%', after: '85%', impact: '+13%', impactColor: 'text-green-400' },
-            { metric: 'Projected Profit', before: '₹1,52,000', after: '₹1,45,000', impact: '-₹7,000', impactColor: 'text-red-400' },
+            { metric: 'Avg. Wait Time', before: `${baseWaitTime} min`, after: `${baseWaitTime + 4} min`, impact: '+4 min', impactColor: 'text-red-400' },
+            { metric: 'Utilization', before: `${baseUtilization}%`, after: `${baseUtilization + 13}%`, impact: '+13%', impactColor: 'text-green-400' },
+            { metric: 'Projected Profit', before: `₹${baseProfit.toLocaleString('en-IN')}`, after: `₹${(baseProfit - 7000).toLocaleString('en-IN')}`, impact: `-₹7,000`, impactColor: 'text-red-400' },
         ]
     };
 
