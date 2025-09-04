@@ -676,12 +676,9 @@ export default function Home() {
               <div className="absolute inset-0 bg-black/70 z-10"></div>
               <div className="relative z-20 container max-w-4xl mx-auto px-4 lg:px-8 text-center">
                   <h2 className="text-5xl lg:text-7xl mb-8 font-montserrat font-bold">Why the F1 Theme?</h2>
-                  <ul className="text-xl lg:text-2xl text-white/90 leading-relaxed max-w-3xl mx-auto space-y-4 text-left">
-                      <li>• We chose Formula 1 because it's all about speed and optimization—just like what we do for fleet vehicles.</li>
-                      <li>• In F1, every millisecond matters. In fleet management, every minute of idle time costs money.</li>
-                      <li>• We treat your delivery trucks, taxis, and service vehicles like F1 race cars—optimizing their routes, speed, and efficiency to win the race against competitors.</li>
-                      <li>• F1 = Fast + Smart. That's exactly what we make your fleet: Fast deliveries, Smart routing.</li>
-                  </ul>
+                  <p className="text-xl lg:text-2xl text-white/90 leading-relaxed max-w-3xl mx-auto text-left">
+                      We chose Formula 1 because it's all about speed and optimization—just like what we do for fleet vehicles. In F1, every millisecond matters. In fleet management, every minute of idle time costs money. We treat your delivery trucks, taxis, and service vehicles like F1 race cars—optimizing their routes, speed, and efficiency to win the race against competitors. F1 = Fast + Smart. That's exactly what we make your fleet: Fast deliveries, Smart routing.
+                  </p>
               </div>
             </section>
         </div>
