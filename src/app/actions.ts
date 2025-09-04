@@ -286,7 +286,7 @@ export async function runOptimization(
     const simResults = {
         utilization: { value: `${baseUtilization + utilizationChange}%`, change: `${utilizationChange >= 0 ? '+' : ''}${utilizationChange}% vs. Before`, isPositive: utilizationChange >= 0 },
         waitTime: { value: `${baseWaitTime + waitTimeChange} min`, change: `${waitTimeChange} min vs. Before`, isPositive: waitTimeChange <= 0 },
-        profit: { value: `₹${(baseProfit + profitChange).toLocaleString('en-IN')}`, change: `+₹${profitChange.toLocaleString('en-IN')} vs. Before`, isPosition: true },
+        profit: { value: `₹${(baseProfit + profitChange).toLocaleString('en-IN')}`, change: `+₹${profitChange.toLocaleString('en-IN')} vs. Before`, isPositive: true },
         spikeComparison: [
             { metric: 'Avg. Wait Time', before: `${baseWaitTime} min`, after: `${baseWaitTime + 4} min`, impact: '+4 min', impactColor: 'text-red-400' },
             { metric: 'Utilization', before: `${baseUtilization}%`, after: `${baseUtilization + 13}%`, impact: '+13%', impactColor: 'text-green-400' },
