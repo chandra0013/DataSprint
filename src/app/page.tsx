@@ -102,7 +102,7 @@ const MapView = ({ vehicles, demands, routes, center }) => {
       return;
     }
 
-    const bounds = new google.maps.LatLngBounds();
+    const bounds = new window.google.maps.LatLngBounds();
     vehicles.forEach((v) => bounds.extend(v.position));
     demands.forEach((d) => bounds.extend(d.position));
 
@@ -179,7 +179,7 @@ const StatCard = ({ title, value, change, isPositive }) => (
 );
 
 const ResultsDisplay = ({ result }) => {
-    if (!result || (!result.routes?.length && !result.idleVehicles?.length)) {
+    if (!result || (!result.routes?.length && !result.idleVehicles?.length && !result.explanation)) {
         return (
             <Card className="h-full flex items-center justify-center bg-transparent border-none">
                 <div className="text-center text-muted-foreground">
@@ -204,30 +204,52 @@ const ResultsDisplay = ({ result }) => {
           <Card className="flex-grow bg-background/30">
             <CardHeader>
               <CardTitle>Reallocation Recommendations</CardTitle>
+              <CardDescription>AI-powered suggestions to balance fleet distribution.</CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Vehicle ID</TableHead>
-                    <TableHead>Current Zone</TableHead>
-                    <TableHead>Recommended Zone</TableHead>
-                    <TableHead>Utilization Change</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {recommendations.map((rec) => (
-                    <TableRow key={rec.vehicleId}>
-                      <TableCell className="font-medium">{rec.vehicleId}</TableCell>
-                      <TableCell>{rec.currentZone}</TableCell>
-                      <TableCell>{rec.recommendedZone}</TableCell>
-                      <TableCell className="text-green-400">{rec.utilizationChange}</TableCell>
+              {recommendations.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Vehicle ID</TableHead>
+                      <TableHead>Current Zone</TableHead>
+                      <TableHead>Recommended Zone</TableHead>
+                      <TableHead>Est. ETA</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {result.routes.map((r) => (
+                      <TableRow key={r.vehicleId}>
+                        <TableCell className="font-medium">{r.vehicleId}</TableCell>
+                        <TableCell>{result.vehicles.find(v => v.id === r.vehicleId)?.assignedZone || 'N/A'}</TableCell>
+                        <TableCell>{r.summary.split(' to ')[1]?.split(' ')[0] || 'N/A'}</TableCell>
+                        <TableCell>{r.eta} mins</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                 <div className="text-center py-8 text-muted-foreground">
+                    <p>No reallocations were needed based on the current data.</p>
+                 </div>
+              )}
             </CardContent>
           </Card>
+          
+          {result.explanation && (
+              <Card className="bg-background/30">
+                  <CardHeader>
+                      <CardTitle className="flex items-center gap-2 text-lg">
+                          <Sparkles size={16} className="text-primary"/>
+                          AI Explanation
+                      </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                      <p className="text-sm text-muted-foreground">{result.explanation}</p>
+                  </CardContent>
+              </Card>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-0 mx-[-7.5px]">
               <StatCard title="Avg. Utilization" value="72%" change="+18% vs. Before" isPositive={true}/>
               <StatCard title="Avg. Wait Time" value="8 min" change="-5 min vs. Before" isPositive={true}/>
@@ -295,19 +317,19 @@ const SimulationPanel = () => {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        <TableRow>
+                       <TableRow>
                             <TableCell>Avg. Wait Time</TableCell>
                             <TableCell>8 min</TableCell>
                             <TableCell>12 min</TableCell>
                             <TableCell className="text-red-400">+4 min</TableCell>
                         </TableRow>
-                         <TableRow>
+                       <TableRow>
                             <TableCell>Utilization</TableCell>
                             <TableCell>72%</TableCell>
                             <TableCell>85%</TableCell>
                             <TableCell className="text-green-400">+13%</TableCell>
                         </TableRow>
-                         <TableRow>
+                       <TableRow>
                             <TableCell>Projected Profit</TableCell>
                             <TableCell>₹1,52,000</TableCell>
                             <TableCell>₹1,45,000</TableCell>
@@ -399,9 +421,9 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
             const formattedVehicles = fleetData.map(row => ({
                 id: row.Vehicle_ID,
                 position: { lat: parseFloat(row.Current_Lat), lng: parseFloat(row.Current_Long) },
-                status: row.Status,
+                status: row.Status?.toLowerCase() || 'idle',
                 capacity: parseInt(row.Capacity),
-                fuelLevel: parseInt(row['Fuel_Level (%)']),
+                fuelLevel: parseInt(row['Fuel_Level (%)'] || row['Fuel_Level']),
                 assignedZone: row.Assigned_Zone
             }));
             setVehicles(formattedVehicles);
@@ -709,7 +731,7 @@ export default function Home() {
             <input type="hidden" name="useWeather" value={useWeather.toString()} />
 
             {/* Column 1: Dispatch Controller */}
-            <div className="lg:col-span-1 h-full">
+            <div className="lg:col-span-1 h-full overflow-y-auto">
                  <DispatchController 
                     isPending={isPending}
                     setVehicles={setVehicles}
@@ -724,7 +746,7 @@ export default function Home() {
             {/* Column 2: Map and Results */}
             <div className="lg:col-span-2 h-full flex flex-col gap-4 overflow-y-auto">
                  <div className="flex-grow bg-muted/30 rounded-lg overflow-hidden">
-                    <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY!}>
+                     <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY!}>
                          <MapView
                           vehicles={vehicles}
                           demands={demands}
@@ -745,7 +767,3 @@ export default function Home() {
     </div>
   );
 }
-
-    
-
-    
