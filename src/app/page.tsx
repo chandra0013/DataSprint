@@ -122,27 +122,32 @@ function MapView({ vehicles, demands, allocations, mapCenter }) {
     };
 
     return (
-        <div className="h-full w-full rounded-lg overflow-hidden relative">
-             <div className="absolute top-2 left-2 z-10 bg-background/80 p-2 rounded-lg">
+        <div className="h-full w-full rounded-lg overflow-hidden relative shadow-lg">
+             <div className="absolute top-2 left-2 z-10 bg-background/80 p-2 rounded-lg text-xs">
+                <h4 className="font-bold mb-2">Legend</h4>
                 <div className="flex items-center gap-2">
-                    <div className="w-4 h-4 rounded-full bg-green-500"></div>
-                    <span className="text-xs">Idle Vehicle</span>
+                    <div className="w-3 h-3 rounded-full bg-green-500 border border-white/50"></div>
+                    <span>Idle Vehicle</span>
                 </div>
                 <div className="flex items-center gap-2 mt-1">
-                    <div className="w-4 h-4 rounded-full bg-red-500"></div>
-                    <span className="text-xs">Assigned Vehicle</span>
+                    <div className="w-3 h-3 rounded-full bg-red-500 border border-white/50"></div>
+                    <span>Assigned Vehicle</span>
+                </div>
+                 <div className="flex items-center gap-2 mt-1">
+                    <div className="w-3 h-3 rounded-full bg-blue-500 border border-white/50"></div>
+                    <span>Pending Demand</span>
                 </div>
             </div>
             <Map
-                defaultCenter={center}
-                defaultZoom={12}
+                center={center}
+                zoom={12}
                 gestureHandling={'greedy'}
                 disableDefaultUI={true}
                 mapId={process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID}
                 className="h-full w-full"
             >
                 {vehicles.map((v) => (
-                    <AdvancedMarker key={v.id} position={v.position}>
+                    <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
                         <Pin
                             background={v.status === 'idle' ? 'green' : 'red'}
                             borderColor={'white'}
@@ -151,7 +156,7 @@ function MapView({ vehicles, demands, allocations, mapCenter }) {
                     </AdvancedMarker>
                 ))}
                 {demands.filter(d => d.status === 'pending').map((d) => (
-                    <AdvancedMarker key={d.id} position={d.pickup}>
+                    <AdvancedMarker key={d.id} position={d.pickup} title={`Demand ${d.id}`}>
                         <Pin
                             background={'blue'}
                             borderColor={'white'}
@@ -178,66 +183,74 @@ function DispatchController({ formAction, result }) {
     const { pending } = useFormStatus();
 
     return (
-        <form action={formAction} className="space-y-4">
-            <h3 className="font-bold text-lg">Simulation Controls</h3>
+        <Card className="h-full">
+            <CardHeader>
+                <CardTitle>Simulation Controls</CardTitle>
+            </CardHeader>
+            <CardContent>
+                <form action={formAction} className="space-y-6">
+                    <div>
+                        <Label htmlFor="city">City</Label>
+                        <Select name="city" defaultValue="Hyderabad" id="city">
+                            <SelectTrigger>
+                                <SelectValue placeholder="Select City" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {Object.keys(CITIES).map(city => (
+                                    <SelectItem key={city} value={city}>{city}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
 
-            <Select name="city" defaultValue="Hyderabad">
-                <SelectTrigger>
-                    <SelectValue placeholder="Select City" />
-                </SelectTrigger>
-                <SelectContent>
-                    {Object.keys(CITIES).map(city => (
-                        <SelectItem key={city} value={city}>{city}</SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
+                    <div className="flex items-center justify-between rounded-lg border p-3">
+                        <Label htmlFor="useTraffic" className="flex flex-col gap-1">
+                            <span className="font-semibold">Simulate Traffic</span>
+                            <span className="font-normal text-muted-foreground text-sm">Factor in real-time traffic delays.</span>
+                        </Label>
+                        <Switch id="useTraffic" name="useTraffic" defaultChecked />
+                    </div>
 
-            <div className="flex items-center justify-between">
-                <Label htmlFor="useTraffic" className="flex flex-col gap-1">
-                    <span className="font-semibold">Simulate Traffic</span>
-                    <span className="font-normal text-muted-foreground text-sm">Factor in real-time traffic delays.</span>
-                </Label>
-                <Switch id="useTraffic" name="useTraffic" defaultChecked />
-            </div>
+                    <div className="flex items-center justify-between rounded-lg border p-3">
+                        <Label htmlFor="useWeather" className="flex flex-col gap-1">
+                            <span className="font-semibold">Simulate Weather</span>
+                            <span className="font-normal text-muted-foreground text-sm">Apply weather-based travel delays.</span>
+                        </Label>
+                        <Switch id="useWeather" name="useWeather" defaultChecked />
+                    </div>
+                    <input type="hidden" name="currentTime" value={result.currentTime || initialState.currentTime} />
 
-            <div className="flex items-center justify-between">
-                <Label htmlFor="useWeather" className="flex flex-col gap-1">
-                    <span className="font-semibold">Simulate Weather</span>
-                     <span className="font-normal text-muted-foreground text-sm">Apply weather-based travel delays.</span>
-                </Label>
-                <Switch id="useWeather" name="useWeather" defaultChecked />
-            </div>
-             <input type="hidden" name="currentTime" value={result.currentTime || initialState.currentTime} />
+                    <Button type="submit" disabled={pending} className="w-full !mt-8" size="lg">
+                        {pending ? "Processing..." : (
+                            <>
+                                <Play className="mr-2 h-4 w-4" />
+                                Process Demands
+                            </>
+                        )}
+                    </Button>
 
-            <Button type="submit" disabled={pending} className="w-full">
-                 {pending ? "Processing..." : (
-                    <>
-                        <Play className="mr-2 h-4 w-4" />
-                        Process Demands
-                    </>
-                 )}
-            </Button>
-
-             <AnimatePresence>
-              {result?.error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 10 }}
-                >
-                    <Alert variant="destructive">
-                        <AlertTitle>Error</AlertTitle>
-                        <AlertDescription>{result.error}</AlertDescription>
-                    </Alert>
-                </motion.div>
-              )}
-            </AnimatePresence>
-        </form>
+                    <AnimatePresence>
+                    {result?.error && (
+                        <motion.div
+                        initial={{ opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 10 }}
+                        >
+                            <Alert variant="destructive">
+                                <AlertTitle>Error</AlertTitle>
+                                <AlertDescription>{result.error}</AlertDescription>
+                            </Alert>
+                        </motion.div>
+                    )}
+                    </AnimatePresence>
+                </form>
+            </CardContent>
+        </Card>
     );
 }
 
 function ResultsDisplay({ result }) {
-    const { vehicles, demands, logs, stats } = result;
+    const { vehicles, demands, logs } = result;
 
     const utilization = useMemo(() => {
         if (!vehicles || vehicles.length === 0) return 0;
@@ -248,42 +261,45 @@ function ResultsDisplay({ result }) {
     const assignmentRate = useMemo(() => {
         if (!demands || demands.length === 0) return 0;
         const assignedDemands = demands.filter(d => d.status === 'assigned').length;
-        return (assignedDemands / demands.length) * 100;
-    }, [demands]);
+        const totalPastDemands = demands.filter(d => new Date(d.requestTime) <= new Date(result.currentTime)).length;
+        if (totalPastDemands === 0) return 0;
+        return (assignedDemands / totalPastDemands) * 100;
+    }, [demands, result.currentTime]);
 
     return (
-        <div className="space-y-4">
-             <h3 className="font-bold text-lg">Live Statistics</h3>
-             <Card>
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-base font-medium text-muted-foreground">Vehicle Utilization</CardTitle>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full">
+            <Card>
+                 <CardHeader>
+                    <CardTitle>Live Statistics</CardTitle>
                 </CardHeader>
-                <CardContent>
-                    <div className="text-2xl font-bold">{utilization.toFixed(1)}%</div>
-                    <Progress value={utilization} className="mt-2" />
+                <CardContent className="space-y-4">
+                    <div>
+                        <Label>Vehicle Utilization</Label>
+                        <div className="text-2xl font-bold">{utilization.toFixed(1)}%</div>
+                        <Progress value={utilization} className="mt-2" />
+                    </div>
+                     <div>
+                        <Label>Assignment Rate</Label>
+                        <div className="text-2xl font-bold">{assignmentRate.toFixed(1)}%</div>
+                        <Progress value={assignmentRate} className="mt-2" />
+                    </div>
                 </CardContent>
             </Card>
 
-             <Card>
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-base font-medium text-muted-foreground">Assignment Rate</CardTitle>
+             <Card className="flex flex-col">
+                <CardHeader>
+                    <CardTitle>Simulation Log</CardTitle>
                 </CardHeader>
-                <CardContent>
-                    <div className="text-2xl font-bold">{assignmentRate.toFixed(1)}%</div>
-                    <Progress value={assignmentRate} className="mt-2" />
-                </CardContent>
-            </Card>
-
-            <Separator />
-
-            <h3 className="font-bold text-lg mt-4">Simulation Log</h3>
-             <Card className="h-64">
-                <CardContent className="p-2 h-full">
-                     <div className="h-full overflow-y-auto p-2 text-sm font-mono">
+                <CardContent className="flex-grow overflow-hidden">
+                     <div className="h-full overflow-y-auto p-2 text-sm font-mono bg-muted/50 rounded-md">
                         {logs.length === 0 ? (
                            <p className="text-muted-foreground">Simulation has not started yet.</p>
                         ) : (
-                           logs.map((log, i) => <p key={i} className="whitespace-pre-wrap">&gt; {log}</p>)
+                           logs.map((log, i) => (
+                            <p key={i} className={`whitespace-pre-wrap ${log.startsWith('✅') ? 'text-green-400' : log.startsWith('⚠️') ? 'text-yellow-400' : ''}`}>
+                                &gt; {log}
+                            </p>
+                           ))
                         )}
                     </div>
                 </CardContent>
@@ -322,14 +338,12 @@ function AppContent({ onBack }) {
     return (
         <div className="flex flex-col h-screen bg-background text-foreground">
             <Header onBack={onBack} />
-            <main className="flex-1 flex flex-col md:flex-row gap-4 p-4 pt-20">
-                <aside className="w-full md:w-1/3 lg:w-1/4 space-y-4">
-                     <Card className="p-4">
-                        <DispatchController formAction={formAction} result={result}/>
-                    </Card>
-                </aside>
-                <section className="flex-1 flex flex-col gap-4">
-                    <div className="flex-1">
+            <main className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 p-4 pt-20">
+                <div className="md:col-span-1">
+                    <DispatchController formAction={formAction} result={result}/>
+                </div>
+                <div className="md:col-span-2 grid grid-rows-2 gap-4">
+                    <div className="row-span-1 min-h-[300px] md:min-h-0">
                        <MapView 
                           vehicles={result.vehicles}
                           demands={result.demands}
@@ -337,10 +351,10 @@ function AppContent({ onBack }) {
                           mapCenter={result.mapCenter}
                        />
                     </div>
-                     <Card className="p-4">
+                    <div className="row-span-1">
                         <ResultsDisplay result={result} />
-                    </Card>
-                </section>
+                    </div>
+                </div>
             </main>
         </div>
     );
