@@ -295,23 +295,24 @@ const SimulationPanel = () => {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        <TableRow style={{paddingBottom: '15px'}}>
+                        <TableRow>
                             <TableCell>Avg. Wait Time</TableCell>
                             <TableCell>8 min</TableCell>
                             <TableCell>12 min</TableCell>
                             <TableCell className="text-red-400">+4 min</TableCell>
                         </TableRow>
-                         <TableRow style={{paddingBottom: '15px'}}>
+                         <TableRow>
                             <TableCell>Utilization</TableCell>
                             <TableCell>72%</TableCell>
                             <TableCell>85%</TableCell>
                             <TableCell className="text-green-400">+13%</TableCell>
                         </TableRow>
-                         <TableRow style={{paddingBottom: '15px'}}>
+                         <TableRow>
                             <TableCell>Projected Profit</TableCell>
                             <TableCell>₹1,52,000</TableCell>
                             <TableCell>₹1,45,000</TableCell>
-                            <TableCell className="text-red-400">-₹7,000</TableCell>                        </TableRow>
+                            <TableCell className="text-red-400">-₹7,000</TableCell>
+                        </TableRow>
                     </TableBody>
                 </Table>
             </div>
@@ -744,5 +745,7 @@ export default function Home() {
     </div>
   );
 }
+
+    
 
     
