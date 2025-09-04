@@ -702,7 +702,7 @@ export default function Home() {
             {/* Column 2: Map and Results */}
             <div className="lg:col-span-2 h-full flex flex-col gap-4 overflow-y-auto">
                  <div className="flex-grow bg-muted/30 rounded-lg overflow-hidden">
-                     <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY!}>
+                    <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY!}>
                          <MapView
                           vehicles={vehicles}
                           demands={demands}
@@ -723,3 +723,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
