@@ -5,6 +5,7 @@
 
 import React, { useState, useActionState, useEffect, useMemo, useRef } from "react";
 import { useFormStatus } from "react-dom";
+import Image from "next/image";
 import {
   Accordion,
   AccordionContent,
@@ -267,43 +268,43 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
     }
     
     const parseCSV = (file) => {
-      return new Promise((resolve, reject) => {
-        if (!file) {
-            reject(new Error("No file provided."));
-            return;
-        }
-
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          const text = e.target.result;
-          const lines = text.split('\n').filter(line => line.trim() !== '');
-          if (lines.length < 2) {
-            toast({ variant: 'destructive', title: "CSV Error", description: `File ${file.name} is empty or has no data.`});
-            resolve([]); // Resolve with empty array for empty file
-            return;
-          }
-          
-          const headers = lines[0].trim().split(',');
-          const data = lines.slice(1).map(line => {
-            const values = line.trim().split(',');
-            if (values.length !== headers.length) {
-              console.warn(`Skipping malformed row in ${file.name}: ${line}`);
-              return null;
+        return new Promise((resolve, reject) => {
+            if (!file) {
+                reject(new Error("No file provided."));
+                return;
             }
-            return headers.reduce((obj, header, index) => {
-              obj[header.trim()] = values[index].trim();
-              return obj;
-            }, {});
-          }).filter(row => row !== null); // Filter out malformed rows
-          
-          resolve(data);
-        };
-        reader.onerror = () => {
-          toast({ variant: 'destructive', title: "File Read Error", description: `Could not read file ${file.name}.`});
-          reject(new Error(`Could not read file ${file.name}.`));
-        };
-        reader.readAsText(file);
-      });
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const text = e.target.result;
+                const lines = text.split('\n').filter(line => line.trim() !== '');
+                if (lines.length < 2) {
+                    toast({ variant: 'destructive', title: "CSV Error", description: `File ${file.name} is empty or has no data.` });
+                    resolve([]); // Resolve with empty array for empty file
+                    return;
+                }
+
+                const headers = lines[0].trim().split(',');
+                const data = lines.slice(1).map(line => {
+                    const values = line.trim().split(',');
+                    if (values.length !== headers.length) {
+                        console.warn(`Skipping malformed row in ${file.name}: ${line}`);
+                        return null;
+                    }
+                    return headers.reduce((obj, header, index) => {
+                        obj[header.trim()] = values[index].trim();
+                        return obj;
+                    }, {});
+                }).filter(row => row !== null); // Filter out malformed rows
+
+                resolve(data);
+            };
+            reader.onerror = () => {
+                toast({ variant: 'destructive', title: "File Read Error", description: `Could not read file ${file.name}.` });
+                reject(new Error(`Could not read file ${file.name}.`));
+            };
+            reader.readAsText(file);
+        });
     };
 
 
@@ -415,15 +416,16 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
     )
 }
 
-const FeatureCard = ({ icon, title, description }) => (
-    <div className="bg-white/10 backdrop-blur-lg p-6 rounded-xl border border-white/20 text-center flex flex-col items-center">
+const FeatureCard = ({ icon, title, description, className }) => (
+    <div className={cn("bg-white/10 backdrop-blur-md p-6 rounded-xl border border-white/20 text-center flex flex-col items-center", className)}>
         <div className="bg-primary/20 text-primary p-3 rounded-full mb-4">
             {icon}
         </div>
         <h3 className="text-xl font-bold mb-2">{title}</h3>
-        <p className="text-white/70">{description}</p>
+        <p className="text-sm text-white/70">{description}</p>
     </div>
 );
+
 
 const ModeCard = ({ icon, title, description, onClick }) => (
     <motion.div
@@ -530,24 +532,35 @@ export default function Home() {
 
             {/* Features Section */}
             <section id="features" className="py-20 lg:py-32 bg-muted/20">
-                <div className="container max-w-6xl mx-auto px-4">
-                    <h2 className="text-3xl lg:text-4xl font-bold text-center mb-12">Why Choose Fle-w?</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                       <FeatureCard
-                            icon={<Zap size={24} />}
-                            title="AI-Powered Optimization"
-                            description="Leverage a sophisticated greedy algorithm and GenAI to find the most efficient vehicle-to-demand assignments, saving you time and fuel."
+                <div className="container max-w-6xl mx-auto px-4 text-center">
+                    <h2 className="text-3xl lg:text-4xl font-bold mb-12">Why Choose Fle-w?</h2>
+                    <div className="relative w-full aspect-[16/9] max-w-5xl mx-auto">
+                        <Image
+                            src="https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_kx4rhkx4rhkx4rhk%20(1).png?updatedAt=1756957820467"
+                            alt="Race track with features"
+                            layout="fill"
+                            objectFit="contain"
                         />
-                        <FeatureCard
-                            icon={<MapIcon size={24} />}
-                            title="Real-Time Simulation"
-                            description="Visualize your entire dispatch plan on an interactive map. Watch animated vehicles travel their optimized routes and toggle simulations for traffic and weather."
-                        />
-                        <FeatureCard
-                            icon={<Sparkles size={24} />}
-                            title="Multi-Mode Flexibility"
-                            description="Tailor the simulation to your specific industry, from e-commerce delivery to ride-sharing, ensuring the logic fits your operational needs."
-                        />
+                        <div className="absolute inset-0 flex items-center justify-center gap-[5%]">
+                            <FeatureCard
+                                icon={<Zap size={24} />}
+                                title="AI-Powered Optimization"
+                                description="Leverage a sophisticated greedy algorithm and GenAI to find the most efficient vehicle-to-demand assignments."
+                                className="w-[22%] relative left-[-2%]"
+                            />
+                            <FeatureCard
+                                icon={<MapIcon size={24} />}
+                                title="Real-Time Simulation"
+                                description="Visualize your entire dispatch plan on an interactive map and toggle simulations for traffic and weather."
+                                 className="w-[22%] relative top-[2%]"
+                            />
+                            <FeatureCard
+                                icon={<Sparkles size={24} />}
+                                title="Multi-Mode Flexibility"
+                                description="Tailor the simulation to your specific industry, from e-commerce delivery to ride-sharing."
+                                className="w-[22%] relative right-[-2%]"
+                            />
+                        </div>
                     </div>
                 </div>
             </section>
