@@ -590,8 +590,8 @@ export default function Home() {
                 </div>
             </div>
 
-            {/* About Section */}
-            <section id="about" className="py-20 lg:py-32 bg-background">
+            {/* About Section - Full Screen */}
+            <section id="about" className="h-screen w-full flex items-center justify-center bg-background">
                 <div className="container max-w-4xl mx-auto text-center px-4">
                     <h2 className="text-3xl lg:text-4xl font-bold mb-6">What is Fle-w?</h2>
                     <p className="text-lg text-white/70 leading-relaxed">
@@ -600,18 +600,16 @@ export default function Home() {
                 </div>
             </section>
 
-            {/* Features Section */}
-             <section id="features" className="relative w-full py-20 lg:py-32 overflow-hidden text-white">
-                <div className="absolute inset-0 z-0">
-                    <Image
-                        src="https://ik.imagekit.io/ollvf7fhfm/ChatGPT%20Image%20Sep%204,%202025,%2010_48_50%20AM_Nero_AI_Image_Upscaler_Photo.png?updatedAt=1756963582758"
-                        alt="Racetrack background"
-                        layout="fill"
-                        objectFit="cover"
-                        quality={100}
-                    />
-                    <div className="absolute inset-0 bg-black/60"></div>
-                </div>
+            {/* Features Section - Full Screen */}
+            <section id="features" className="relative w-full h-screen overflow-hidden text-white flex flex-col items-center justify-center">
+                <Image
+                    src="https://ik.imagekit.io/ollvf7fhfm/ChatGPT%20Image%20Sep%204,%202025,%2010_48_50%20AM_Nero_AI_Image_Upscaler_Photo.png?updatedAt=1756963582758"
+                    alt="Racetrack background"
+                    layout="fill"
+                    objectFit="cover"
+                    quality={100}
+                />
+                <div className="absolute inset-0 bg-black/60"></div>
                 <div className="relative z-10 container mx-auto px-4 text-center flex flex-col items-center justify-center h-full">
                     <h2 className="text-3xl lg:text-4xl font-bold mb-12">Why Choose Fle-w?</h2>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl w-full">
