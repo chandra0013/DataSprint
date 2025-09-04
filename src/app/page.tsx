@@ -207,7 +207,7 @@ function DispatchController({ formAction, result }) {
                 </Label>
                 <Switch id="useWeather" name="useWeather" defaultChecked />
             </div>
-             <input type="hidden" name="currentTime" value={result.currentTime} />
+             <input type="hidden" name="currentTime" value={result.currentTime || initialState.currentTime} />
 
             <Button type="submit" disabled={pending} className="w-full">
                  {pending ? "Processing..." : (

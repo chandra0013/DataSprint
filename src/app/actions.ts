@@ -1,10 +1,10 @@
-
 // @ts-nocheck
 'use server';
 
 import { z } from 'zod';
 import type { OptimizationResult, Vehicle, Demand, Allocation } from '@/lib/data';
 import { CITIES } from '@/lib/data';
+import { calculateDistance, getSimulatedTraffic, getSimulatedWeather } from '@/lib/simulation';
 import fs from 'fs';
 import path from 'path';
 import Papa from 'papaparse';
@@ -17,9 +17,9 @@ const FormSchema = z.object({
 });
 
 // Helper function to reliably read data files
-function loadInitialData() {
+function loadInitialData(): { vehicles: Vehicle[], demands: Demand[] } | null {
     try {
-        const dataDir = path.join(process.cwd(), 'data');
+        const dataDir = path.resolve(process.cwd(), 'data');
 
         const vehicleFilePath = path.join(dataDir, 'fleet_vehicles.json');
         const vehicleFileContent = fs.readFileSync(vehicleFilePath, 'utf-8');
@@ -87,58 +87,96 @@ export async function runOptimization(
         allocations = [];
         logs = ["Simulation initialized. Loaded vehicle and demand data."];
     }
+     
+    // --- Start of Ported Python Logic ---
 
-    const payload = {
-        vehicles: vehicles,
-        demands: demands.map(d => ({...d, requestTime: d.requestTime.toISOString()})), // Serialize dates
-        allocations: allocations,
-        current_time: currentTime,
-        use_traffic: useTraffic,
-        use_weather: useWeather
-    };
+    const current_time_obj = new Date(currentTime);
+    const newLogs = [...logs];
+
+    // 1. Advance Time
+    current_time_obj.setMinutes(current_time_obj.getMinutes() + 5);
+    newLogs.push(`Advancing time to ${current_time_obj.toLocaleTimeString()}`);
+
+    // 2. Process due demands
+    const activeDemands = demands.filter(d => d.requestTime <= current_time_obj && d.status === 'pending');
     
-    const backendUrl = process.env.PYTHON_BACKEND_URL;
-    if (!backendUrl || backendUrl.includes("your-python-backend-url")) {
-        return {
-           ...prevState,
-           vehicles,
-           demands,
-           logs: [...logs, "Backend not configured. Running in offline simulation mode."],
-           error: "Python backend URL is not configured. Please set PYTHON_BACKEND_URL in your .env file."
-        };
+    if (activeDemands.length > 0) {
+      newLogs.push(`Processing ${activeDemands.length} new demands.`);
+    } else {
+      newLogs.push("No new demands at this time.");
     }
     
-    const response = await fetch(`${backendUrl}/run_simulation`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        cache: 'no-store'
-    });
+    for (const demand of activeDemands) {
+      // 3. Optimize Allocation (Find best vehicle)
+      let bestVehicle = null;
+      let bestScore = -Infinity;
 
-    if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Backend error:', errorText);
-        return { 
-          ...prevState, 
-          error: `Backend simulation failed: ${response.status}. ${errorText}`
+      for (const vehicle of vehicles) {
+        if (vehicle.status !== 'idle' || vehicle.capacity < demand.passengers) {
+          continue;
+        }
+
+        const distance = calculateDistance(vehicle.position, demand.pickup);
+        
+        let trafficMultiplier = 1.0;
+        if (useTraffic) {
+          trafficMultiplier = getSimulatedTraffic(demand.pickup).travelTimeMultiplier;
+        }
+
+        let weatherMultiplier = 1.0;
+        if (useWeather) {
+          weatherMultiplier = getSimulatedWeather(demand.pickup).delayFactor;
+        }
+        
+        // Score is inverted because we want lower travel time (lower is better)
+        // We add priority bonus. Higher priority demands are more attractive.
+        const score = (1 / (distance * trafficMultiplier * weatherMultiplier)) + (demand.priority * 0.1);
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestVehicle = vehicle;
+        }
+      }
+
+      if (bestVehicle) {
+        // 4. Assign Vehicle
+        const vehicleIndex = vehicles.findIndex(v => v.id === bestVehicle.id);
+        const demandIndex = demands.findIndex(d => d.id === demand.id);
+
+        vehicles[vehicleIndex].status = 'assigned';
+        vehicles[vehicleIndex].assigned_demand = demand.id;
+        
+        demands[demandIndex].status = 'assigned';
+        demands[demandIndex].assigned_vehicle = bestVehicle.id;
+
+        const newAllocation: Allocation = {
+            id: `A${allocations.length + 1}`,
+            vehicle_id: bestVehicle.id,
+            demand_id: demand.id,
+            status: 'active',
+            created_at: current_time_obj,
         };
+        allocations = [...allocations, newAllocation];
+
+        newLogs.push(`✅ Assigned ${bestVehicle.id} to demand ${demand.id} (Priority: ${demand.priority})`);
+      } else {
+        newLogs.push(`⚠️ No available vehicle for demand ${demand.id}`);
+        const demandIndex = demands.findIndex(d => d.id === demand.id);
+        if (demands[demandIndex]) {
+            demands[demandIndex].status = 'unassigned';
+        }
+      }
     }
-
-    const result = await response.json();
-
-    // Deserialize dates from backend response
-    const updatedDemands = result.demands.map(d => ({ ...d, requestTime: new Date(d.requestTime) }));
-    const updatedAllocations = result.allocations.map(a => ({...a, created_at: new Date(a.created_at)}));
-
-    const newLogs = [...logs, ...result.logs].slice(-10); // Keep last 10 logs
+    
+    // --- End of Ported Python Logic ---
 
     return {
       ...prevState,
-      vehicles: result.vehicles,
-      demands: updatedDemands,
-      allocations: updatedAllocations,
-      logs: newLogs,
-      currentTime: result.current_time,
+      vehicles: [...vehicles],
+      demands: [...demands],
+      allocations: [...allocations],
+      logs: newLogs.slice(-10),
+      currentTime: current_time_obj.toISOString(),
       mapCenter: CITIES[city] || { lat: 17.385044, lng: 78.486671 },
       error: undefined,
     };
