@@ -2,8 +2,7 @@
 // @ts-nocheck
 "use client";
 
-import React, { useState, useEffect, useRef, useActionState } from "react";
-import { useFormStatus } from "react-dom";
+import React, { useState } from "react";
 import Image from "next/image";
 import {
   Accordion,
@@ -12,55 +11,18 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import {
-  AlertCircle,
   Bot,
   Car,
-  ChevronDown,
-  ChevronUp,
-  FileUp,
-  Fuel,
-  Gauge,
-  Info,
-  Loader2,
   MapIcon,
   Package,
-  Route as RouteIcon,
   ShieldCheck,
   Sparkles,
-  Sun,
-  Users,
-  TrafficCone,
-  Trash2,
-  Truck,
-  Wind,
-  X,
   Zap,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  TrendingUp,
-  Settings,
-  Download,
-  Terminal,
 } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Map, AdvancedMarker, Pin, useMap } from "@vis.gl/react-google-maps";
+import { motion } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
-import { Header } from "@/components/header";
 import { useToast } from "@/hooks/use-toast";
-import type { OptimizationResult, Vehicle, Demand, Allocation } from "@/lib/data";
-import { CITIES } from "@/lib/data";
-import { runOptimization } from "./actions";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-
 
 // ############################
 // #### LANDING & SELECTION ####
@@ -92,384 +54,9 @@ const ModeCard = ({ icon, title, description, onClick }) => (
     </motion.div>
 );
 
-// ############################
-// #### MAIN APPLICATION ####
-// ############################
-
-const SubmitButton = () => {
-    const { pending } = useFormStatus();
-    return (
-        <Button type="submit" disabled={pending} className="w-full">
-            {pending ? <Loader2 className="animate-spin" /> : "Process Demands"}
-            <span className="ml-2">⏭️</span>
-        </Button>
-    );
-};
-
-const DispatchController = ({ formAction, state }) => {
-    const [city, setCity] = useState("Hyderabad");
-    const [useTraffic, setUseTraffic] = useState(true);
-    const [useWeather, setUseWeather] = useState(true);
-
-    const { toast } = useToast();
-
-    useEffect(() => {
-        if (state?.error) {
-            toast({
-                variant: 'destructive',
-                title: 'An error occurred',
-                description: state.error,
-            });
-        }
-    }, [state?.error, toast]);
-
-    return (
-        <form action={formAction} className="bg-background/80 backdrop-blur-sm border-r border-border flex flex-col h-full">
-            <div className="p-4 border-b border-border">
-                <h2 className="text-xl font-bold flex items-center gap-2"><Settings/> Simulation Controls</h2>
-            </div>
-
-            <div className="p-4 space-y-6 flex-grow">
-                 <div>
-                    <Label htmlFor="city-select">City</Label>
-                    <Select name="city" value={city} onValueChange={setCity}>
-                        <SelectTrigger id="city-select">
-                            <SelectValue placeholder="Select City" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {Object.keys(CITIES).map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </div>
-                
-                <div className="flex items-center justify-between">
-                    <Label htmlFor="traffic-switch" className="flex items-center gap-2"><TrafficCone/> Use Real-Time Traffic</Label>
-                    <Switch id="traffic-switch" name="useTraffic" checked={useTraffic} onCheckedChange={setUseTraffic} value={String(useTraffic)} />
-                </div>
-                
-                <div className="flex items-center justify-between">
-                    <Label htmlFor="weather-switch" className="flex items-center gap-2"><Wind/> Use Weather Data</Label>
-                    <Switch id="weather-switch" name="useWeather" checked={useWeather} onCheckedChange={setUseWeather} value={String(useWeather)} />
-                </div>
-                
-                <input type="hidden" name="currentTime" value={state.currentTime || new Date('2025-01-09T08:55:00Z').toISOString()} />
-            </div>
-
-            <div className="p-4 border-t border-border mt-auto">
-                 <SubmitButton />
-                 <Button variant="outline" className="w-full mt-2" onClick={() => window.location.reload()}>
-                    Reset Simulation
-                 </Button>
-            </div>
-             <div className="p-4 border-t border-border">
-                <h3 className="text-lg font-semibold mb-2 flex items-center gap-2"><Terminal /> Logs</h3>
-                <ScrollArea className="h-48 w-full rounded-md border p-2 bg-black/50 font-mono text-xs">
-                    {state.logs?.map((log, i) => <p key={i} className="whitespace-pre-wrap">{log}</p>).reverse()}
-                </ScrollArea>
-            </div>
-        </form>
-    );
-}
-
-const DirectionsRenderer = ({ allocation, vehicle, demand }) => {
-    const map = useMap();
-    const [directionsRenderer, setDirectionsRenderer] = useState(null);
-
-    useEffect(() => {
-        if (!map) return;
-
-        if (!directionsRenderer) {
-          setDirectionsRenderer(new google.maps.DirectionsRenderer({
-              suppressMarkers: true,
-              preserveViewport: true,
-          }));
-        }
-        
-        return () => {
-            if (directionsRenderer) {
-                directionsRenderer.setMap(null);
-            }
-        };
-
-    }, [map]);
-
-    useEffect(() => {
-        if (!map || !directionsRenderer || !vehicle || !demand) return;
-
-        directionsRenderer.setMap(map);
-        
-        const priority = demand.priority;
-        let strokeColor = 'green';
-        if (priority >= 4) strokeColor = 'red';
-        else if (priority >= 3) strokeColor = 'orange';
-
-        directionsRenderer.setOptions({
-            polylineOptions: {
-                strokeColor,
-                strokeWeight: 4,
-                strokeOpacity: 0.8,
-            }
-        });
-
-        const directionsService = new google.maps.DirectionsService();
-
-        directionsService.route({
-            origin: vehicle.position,
-            destination: demand.drop,
-            waypoints: [{location: demand.pickup, stopover: true}],
-            travelMode: google.maps.TravelMode.DRIVING,
-        }, (result, status) => {
-            if (status === google.maps.DirectionsStatus.OK) {
-                directionsRenderer.setDirections(result);
-            } else {
-                console.error(`error fetching directions ${result}`);
-            }
-        });
-
-    }, [map, directionsRenderer, vehicle, demand]);
-    
-    return null;
-};
-
-
-const MapView = ({ result }) => {
-    const { vehicles, demands, allocations, mapCenter } = result;
-
-    return (
-        <div className="h-full w-full relative">
-            <Map
-                defaultZoom={11}
-                center={mapCenter}
-                mapId={process.env.NEXT_PUBLIC_MAP_ID}
-                gestureHandling={'greedy'}
-            >
-                {vehicles?.map(v => (
-                     <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
-                        <div className="relative">
-                            <span className="text-2xl transform -translate-y-2">🚗</span>
-                             <span className={`absolute -top-1 -right-2 text-xs font-bold px-1 rounded-full ${
-                                v.status === 'idle' ? 'bg-green-500' : 
-                                v.status === 'busy' || v.status === 'assigned' ? 'bg-red-500' : 'bg-orange-500'
-                            }`}>
-                                {v.id}
-                            </span>
-                        </div>
-                     </AdvancedMarker>
-                ))}
-
-                 {demands?.filter(d => d.status === 'pending' || d.status === 'assigned').map(d => (
-                    <React.Fragment key={d.id}>
-                        <AdvancedMarker position={d.pickup} title={`Pickup ${d.id}`}>
-                           <div className="relative">
-                                <span className="text-2xl">📦</span>
-                                <span className={`absolute -top-1 -right-2 text-xs font-bold px-1 rounded-full ${
-                                    d.status === 'pending' ? 'bg-blue-500' : 'bg-yellow-500'
-                                }`}>
-                                    {d.id}
-                                </span>
-                           </div>
-                        </AdvancedMarker>
-                         <AdvancedMarker position={d.drop} title={`Drop ${d.id}`}>
-                           <div className="relative">
-                             <span className="text-2xl">📍</span>
-                              <span className="absolute -top-1 -right-2 text-xs font-bold px-1 rounded-full bg-gray-500">
-                                {d.id}
-                              </span>
-                           </div>
-                        </AdvancedMarker>
-                    </React.Fragment>
-                ))}
-                
-                {allocations?.map((alloc) => {
-                    const vehicle = vehicles.find(v => v.id === alloc.vehicle_id);
-                    const demand = demands.find(d => d.id === alloc.demand_id);
-                    if (!vehicle || !demand) return null;
-                    
-                    return <DirectionsRenderer key={alloc.id} allocation={alloc} vehicle={vehicle} demand={demand} />
-                })}
-
-            </Map>
-        </div>
-    );
-};
-
-const ResultsDisplay = ({ result }) => {
-    const { vehicles, demands, allocations } = result;
-
-    if (!vehicles || vehicles.length === 0) {
-        return (
-             <div className="bg-background/80 backdrop-blur-sm border-l border-border h-full flex items-center justify-center p-4">
-                <div className="text-center">
-                    <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary mb-4" />
-                    <h3 className="text-lg font-semibold">Simulation Not Started</h3>
-                    <p className="text-sm text-muted-foreground">
-                        Press "Process Demands" to begin the fleet optimization.
-                    </p>
-                </div>
-            </div>
-        )
-    }
-
-    const assignedVehicles = vehicles.filter(v => v.status === 'busy' || v.status === 'assigned').length;
-    const idleVehicles = vehicles.filter(v => v.status === 'idle').length;
-    const maintenanceVehicles = vehicles.filter(v => v.status === 'maintenance').length;
-    const totalVehicles = vehicles.length;
-    const utilization = totalVehicles > 0 ? (assignedVehicles / (totalVehicles-maintenanceVehicles)) * 100 : 0;
-    
-    const assignedDemands = demands.filter(d => d.status === 'assigned').length;
-    const unassignedDemands = demands.filter(d => d.status === 'unassigned').length;
-    const pendingDemands = demands.filter(d => d.status === 'pending').length;
-    const completedDemands = demands.filter(d => d.status === 'completed').length;
-    const totalActiveDemands = assignedDemands + unassignedDemands + pendingDemands;
-    const assignmentRate = totalActiveDemands > 0 ? (assignedDemands / totalActiveDemands) * 100 : 0;
-
-    const vehicleStatusData = [
-        { name: 'Idle', value: idleVehicles, color: '#22c55e' },
-        { name: 'Busy', value: assignedVehicles, color: '#ef4444' },
-        { name: 'Maintenance', value: maintenanceVehicles, color: '#f97316' },
-    ];
-
-    const demandPriorityData = demands.reduce((acc, d) => {
-      const priority = d.priority >= 4 ? 'High' : 'Normal';
-      const existing = acc.find(item => item.name === priority);
-      if(existing) {
-        existing.value += 1;
-      } else {
-        acc.push({ name: priority, value: 1 });
-      }
-      return acc;
-    }, []);
-
-    const demandStatusData = [
-        {name: 'Pending', value: pendingDemands},
-        {name: 'Assigned', value: assignedDemands},
-        {name: 'Unassigned', value: unassignedDemands},
-        {name: 'Completed', value: completedDemands},
-    ];
-
-    return (
-        <div className="bg-background/80 backdrop-blur-sm border-l border-border h-full">
-            <ScrollArea className="h-full w-full p-4">
-                 <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><TrendingUp /> Analytics Dashboard</h2>
-                 
-                 <div className="grid grid-cols-2 gap-4 mb-4">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Fleet Utilization</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-3xl font-bold">{utilization.toFixed(1)}%</p>
-                            <p className="text-sm text-muted-foreground">{assignedVehicles}/{totalVehicles-maintenanceVehicles} vehicles busy</p>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Assignment Rate</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-3xl font-bold">{assignmentRate.toFixed(1)}%</p>
-                            <p className="text-sm text-muted-foreground">{assignedDemands}/{totalActiveDemands} demands served</p>
-                        </CardContent>
-                    </Card>
-                 </div>
-
-                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-                    <Card className="h-[250px] col-span-1">
-                        <CardHeader>
-                            <CardTitle className="text-sm">Vehicle Status</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                             <ResponsiveContainer width="100%" height={200}>
-                                <PieChart>
-                                    <Pie data={vehicleStatusData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={60} label>
-                                        {vehicleStatusData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
-                                    </Pie>
-                                    <Tooltip/>
-                                    <Legend/>
-                                </PieChart>
-                            </ResponsiveContainer>
-                        </CardContent>
-                    </Card>
-                     <Card className="h-[250px] col-span-2">
-                        <CardHeader>
-                            <CardTitle className="text-sm">Demand Status</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                             <ResponsiveContainer width="100%" height={200}>
-                                <BarChart data={demandStatusData}>
-                                     <XAxis dataKey="name" stroke="#888888" fontSize={12} />
-                                     <YAxis/>
-                                     <Bar dataKey="value" fill="#82ca9d" />
-                                     <Tooltip wrapperClassName="dark:!bg-black"/>
-                                     <Legend/>
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </CardContent>
-                    </Card>
-                 </div>
-                 
-                 <Separator className="my-4"/>
-
-                <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><Sparkles /> AI Explanations</h2>
-
-                <Accordion type="single" collapsible className="w-full">
-                    {allocations?.map(alloc => (
-                        <AccordionItem value={alloc.id} key={alloc.id}>
-                            <AccordionTrigger>
-                                <div className="flex items-center gap-4">
-                                     <CheckCircle2 className="text-green-500"/>
-                                     <span className="font-semibold">Vehicle {alloc.vehicle_id} ➡️ Demand {alloc.demand_id}</span>
-                                </div>
-                            </AccordionTrigger>
-                            <AccordionContent>
-                               <p className="text-sm text-muted-foreground">{alloc.reasoning || "No reasoning provided."}</p>
-                            </AccordionContent>
-                        </AccordionItem>
-                    ))}
-                    {demands?.filter(d=>d.status === 'unassigned').map(d => (
-                         <AccordionItem value={d.id} key={d.id}>
-                            <AccordionTrigger>
-                                <div className="flex items-center gap-4">
-                                     <XCircle className="text-red-500"/>
-                                     <span className="font-semibold">Demand {d.id} Unassigned</span>
-                                </div>
-                            </AccordionTrigger>
-                            <AccordionContent>
-                               <p className="text-sm text-muted-foreground">No suitable and available vehicle could be found for this request at the time of processing.</p>
-                            </AccordionContent>
-                        </AccordionItem>
-                    ))}
-                </Accordion>
-            </ScrollArea>
-        </div>
-    )
-}
-
-const AppContent = () => {
-  const initialState: OptimizationResult = {
-    vehicles: [],
-    demands: [],
-    allocations: [],
-    logs: ['Simulation not started. Press "Process Demands" to begin.'],
-    mapCenter: CITIES["Hyderabad"],
-    currentTime: new Date('2025-01-09T08:55:00Z').toISOString(),
-  };
-
-  const [state, formAction] = useActionState(runOptimization, initialState);
-  
-  return (
-    <main className="h-screen w-screen grid grid-cols-1 md:grid-cols-[350px_1fr] lg:grid-cols-[350px_1fr_450px]">
-      <DispatchController formAction={formAction} state={state} />
-      <MapView result={state} />
-      <ResultsDisplay result={state} />
-    </main>
-  );
-};
-
-
 export default function Home() {
   const { toast } = useToast();
-  const [appState, setAppState] = useState('landing'); // 'landing', 'selecting_mode', 'running_app'
+  const [appState, setAppState] = useState('landing'); // 'landing', 'selecting_mode'
   
   const handleScrollTo = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -622,19 +209,19 @@ export default function Home() {
                         icon={<Package size={32} />}
                         title="Last-Mile Delivery"
                         description="Optimize routes for delivering packages from a depot to multiple customer addresses (e.g., Amazon, e-commerce)."
-                        onClick={() => setAppState('running_app')}
+                        onClick={() => setAppState('landing')}
                     />
                     <ModeCard
                         icon={<Car size={32} />}
                         title="Ride Hailing"
                         description="Assign the nearest available drivers to pick up passengers and transport them to their destinations (e.g., Uber, Lyft)."
-                        onClick={() => setAppState('running_app')}
+                        onClick={() => setAppState('landing')}
                     />
                     <ModeCard
                         icon={<ShieldCheck size={32} />}
                         title="Governance"
                         description="Manage and dispatch public sector vehicles for services like waste management, emergency response, or infrastructure maintenance."
-                        onClick={() => setAppState('running_app')}
+                        onClick={() => setAppState('landing')}
                     />
                 </div>
                 <div className="text-center mt-12">
@@ -643,10 +230,6 @@ export default function Home() {
              </div>
         </div>
       )
-  }
-
-  if (appState === 'running_app') {
-    return <AppContent />;
   }
 
   return null;
