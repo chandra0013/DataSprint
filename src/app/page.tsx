@@ -95,19 +95,24 @@ const MapView = ({ vehicles, demands, routes, center }) => {
 
   // Fit bounds to markers whenever data changes
   useEffect(() => {
-    if (!map || (!vehicles?.length && !demands?.length)) return;
-    
+    if (!map) return;
+
+    if (!vehicles?.length && !demands?.length) {
+      map.setCenter(center);
+      map.setZoom(11);
+      return;
+    }
+
     const bounds = new google.maps.LatLngBounds();
     vehicles.forEach((v) => bounds.extend(v.position));
     demands.forEach((d) => bounds.extend(d.position));
 
-    if (bounds.isEmpty()) {
-       map.setCenter(center);
-       map.setZoom(11);
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds);
     } else {
-       map.fitBounds(bounds);
+      map.setCenter(center);
+      map.setZoom(11);
     }
-
   }, [map, vehicles, demands, center]);
 
   const mapOptions = {
@@ -302,8 +307,7 @@ const SimulationPanel = () => {
                             <TableCell>Projected Profit</TableCell>
                             <TableCell>₹1,52,000</TableCell>
                             <TableCell>₹1,45,000</TableCell>
-                            <TableCell className="text-red-400">-₹7,000</TableCell>
-                        </TableRow>
+                            <TableCell className="text-red-400">-₹7,000</TableCell>                        </TableRow>
                     </TableBody>
                 </Table>
             </div>
@@ -481,13 +485,13 @@ const DispatchController = ({ isPending, setVehicles, setDemands, setUseTraffic,
     )
 }
 
-const FeatureCard = ({ icon, title, description, className }) => (
-    <div className={cn("feature-card p-8 rounded-2xl text-center flex flex-col items-center", className)}>
+const FeatureCard = ({ icon, title, description }) => (
+    <div className="feature-card p-8 rounded-2xl text-center flex flex-col items-center">
         <div className="bg-primary/20 text-primary p-4 rounded-full mb-6">
             {icon}
         </div>
-        <h3 className="text-2xl font-bold mb-3">{title}</h3>
-        <p className="text-base text-white/80">{description}</p>
+        <h3 className="text-2xl lg:text-3xl font-bold mb-4">{title}</h3>
+        <p className="text-base lg:text-lg text-white/80">{description}</p>
     </div>
 );
 
@@ -592,12 +596,12 @@ export default function Home() {
 
             {/* About Section - Full Screen */}
             <section id="about" className="h-screen w-full flex items-center justify-center bg-background">
-                <div className="container max-w-5xl mx-auto text-center px-4">
-                    <h2 className="text-5xl lg:text-6xl font-bold mb-8">What is Fle-w?</h2>
-                    <p className="text-2xl text-white/70 leading-relaxed max-w-4xl mx-auto">
-                        Fle-w is an intelligent fleet management platform designed to bring cutting-edge AI and real-time data to logistics and transportation. Whether you're running a last-mile delivery service, a ride-hailing company, or managing public sector vehicles, Fle-w provides the tools to optimize routes, assign resources intelligently, and simulate complex scenarios with ease. Our goal is to minimize costs, reduce travel time, and provide clear, actionable insights for any fleet operation.
-                    </p>
-                </div>
+              <div className="container max-w-5xl mx-auto text-center px-4">
+                  <h2 className="text-5xl lg:text-7xl font-bold mb-8">What is Fle-w?</h2>
+                  <p className="text-2xl lg:text-3xl text-white/70 leading-relaxed max-w-4xl mx-auto">
+                      Fle-w is an intelligent fleet management platform designed to bring cutting-edge AI and real-time data to logistics and transportation. Whether you're running a last-mile delivery service, a ride-hailing company, or managing public sector vehicles, Fle-w provides the tools to optimize routes, assign resources intelligently, and simulate complex scenarios with ease. Our goal is to minimize costs, reduce travel time, and provide clear, actionable insights for any fleet operation.
+                  </p>
+              </div>
             </section>
 
             {/* Features Section - Full Screen */}
@@ -611,20 +615,20 @@ export default function Home() {
                 />
                 <div className="absolute inset-0 bg-black/60"></div>
                 <div className="relative z-10 container mx-auto px-4 text-center flex flex-col items-center justify-center h-full">
-                    <h2 className="text-5xl lg:text-6xl font-bold mb-16">Why Choose Fle-w?</h2>
+                    <h2 className="text-5xl lg:text-7xl font-bold mb-16">Why Choose Fle-w?</h2>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-10 max-w-7xl w-full">
                         <FeatureCard
-                            icon={<Zap size={32} />}
+                            icon={<Zap size={40} />}
                             title="AI-Powered Optimization"
                             description="Leverage a sophisticated greedy algorithm and GenAI to find the most efficient vehicle-to-demand assignments."
                         />
                         <FeatureCard
-                            icon={<MapIcon size={32} />}
+                            icon={<MapIcon size={40} />}
                             title="Real-Time Simulation"
                             description="Visualize your entire dispatch plan on an interactive map and toggle simulations for traffic and weather."
                         />
                         <FeatureCard
-                            icon={<Sparkles size={32} />}
+                            icon={<Sparkles size={40} />}
                             title="Multi-Mode Flexibility"
                             description="Tailor the simulation to your specific industry, from e-commerce delivery to ride-sharing."
                         />
