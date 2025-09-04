@@ -84,7 +84,7 @@ const initialState: OptimizationResult = {
   mapCenter: CITIES["New York"],
   simulation: {
     utilization: { value: "0%", change: "N/A", isPositive: true },
-    waitTime: { value: "0 min", change: "N/A", isPositive: true },
+    waitTime: { value: "0 min", change: "N_A", isPositive: true },
     profit: { value: "₹0", change: "N/A", isPositive: true },
     spikeComparison: [],
   },
@@ -628,10 +628,15 @@ export default function Home() {
             </div>
 
             {/* About Section - Full Screen */}
-            <section id="about" className="h-screen w-full flex items-center justify-center bg-background">
-              <div className="container max-w-5xl mx-auto text-center px-4">
+            <section
+              id="about"
+              className="relative h-screen w-full flex items-center justify-center bg-cover bg-center"
+              style={{ backgroundImage: `url('https://ik.imagekit.io/ollvf7fhfm/Gemini_Generated_Image_75o8jb75o8jb75o8.png?updatedAt=1756985851709')` }}
+            >
+              <div className="absolute inset-0 bg-black/60 z-0"></div>
+              <div className="relative z-10 container max-w-5xl mx-auto text-center px-4">
                   <h2 className="text-5xl lg:text-7xl font-bold mb-8">What is Fle-w?</h2>
-                  <p className="text-2xl lg:text-3xl text-white/70 leading-relaxed max-w-4xl mx-auto">
+                  <p className="text-2xl lg:text-3xl text-white/80 leading-relaxed max-w-4xl mx-auto">
                       Fle-w is an intelligent fleet management platform designed to bring cutting-edge AI and real-time data to logistics and transportation. Whether you're running a last-mile delivery service, a ride-hailing company, or managing public sector vehicles, Fle-w provides the tools to optimize routes, assign resources intelligently, and simulate complex scenarios with ease. Our goal is to minimize costs, reduce travel time, and provide clear, actionable insights for any fleet operation.
                   </p>
               </div>
