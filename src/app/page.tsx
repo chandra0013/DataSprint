@@ -1,5 +1,4 @@
 
-
 // @ts-nocheck
 "use client";
 
@@ -45,7 +44,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Map, AdvancedMarker, Pin } from "@vis.gl/react-google-maps";
+import { Map, AdvancedMarker, Pin, useMap } from "@vis.gl/react-google-maps";
 
 import { Button } from "@/components/ui/button";
 import { Header } from "@/components/header";
@@ -172,6 +171,69 @@ const DispatchController = ({ formAction, state }) => {
     );
 }
 
+const DirectionsRenderer = ({ allocation, vehicle, demand }) => {
+    const map = useMap();
+    const [directions, setDirections] = useState(null);
+    const [directionsRenderer, setDirectionsRenderer] = useState(null);
+
+    useEffect(() => {
+        if (!map || !vehicle || !demand) return;
+
+        if (!directionsRenderer) {
+          setDirectionsRenderer(new google.maps.DirectionsRenderer({
+              suppressMarkers: true, // We use our own markers
+              preserveViewport: true,
+          }));
+        }
+        
+        return () => {
+            // Cleanup on unmount
+            if (directionsRenderer) {
+                directionsRenderer.setMap(null);
+            }
+        };
+
+    }, [map, directionsRenderer]);
+
+    useEffect(() => {
+        if (!map || !directionsRenderer || !vehicle || !demand) return;
+
+        directionsRenderer.setMap(map);
+        
+        const priority = demand.priority;
+        let strokeColor = 'green';
+        if (priority >= 4) strokeColor = 'red';
+        else if (priority >= 3) strokeColor = 'orange';
+
+        directionsRenderer.setOptions({
+            polylineOptions: {
+                strokeColor,
+                strokeWeight: 4,
+                strokeOpacity: 0.8,
+            }
+        });
+
+        const directionsService = new google.maps.DirectionsService();
+
+        directionsService.route({
+            origin: vehicle.position,
+            destination: demand.drop,
+            waypoints: [{location: demand.pickup, stopover: true}],
+            travelMode: google.maps.TravelMode.DRIVING,
+        }, (result, status) => {
+            if (status === google.maps.DirectionsStatus.OK) {
+                directionsRenderer.setDirections(result);
+            } else {
+                console.error(`error fetching directions ${result}`);
+            }
+        });
+
+    }, [map, directionsRenderer, vehicle, demand]);
+    
+    return null;
+};
+
+
 const MapView = ({ result }) => {
     const { vehicles, demands, allocations, mapCenter } = result;
 
@@ -222,40 +284,13 @@ const MapView = ({ result }) => {
                     </React.Fragment>
                 ))}
                 
-                {/*
-                {allocations.map((alloc, index) => {
+                {allocations.map((alloc) => {
                     const vehicle = vehicles.find(v => v.id === alloc.vehicleId);
                     const demand = demands.find(d => d.id === alloc.demandId);
                     if (!vehicle || !demand) return null;
-
-                    const color = COLORS[index % COLORS.length];
-
-                    return (
-                        <React.Fragment key={alloc.id}>
-                           <Polyline
-                                path={[vehicle.position, demand.pickup]}
-                                options={{
-                                  strokeColor: color,
-                                  strokeOpacity: 0.8,
-                                  strokeWeight: 3,
-                                }}
-                            />
-                            <Polyline
-                                path={[demand.pickup, demand.drop]}
-                                options={{
-                                  strokeColor: color,
-                                  strokeOpacity: 0.8,
-                                  strokeWeight: 3,
-                                  icons: [{
-                                      icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW },
-                                      offset: '100%'
-                                  }]
-                                }}
-                            />
-                        </React.Fragment>
-                    )
+                    
+                    return <DirectionsRenderer key={alloc.id} allocation={alloc} vehicle={vehicle} demand={demand} />
                 })}
-                */}
 
             </Map>
         </div>
