@@ -590,7 +590,7 @@ export default function Home() {
         <div className="bg-background text-white">
             {/* Header */}
             <header className="fixed top-0 z-50 w-full bg-transparent">
-                <div className="container flex h-16 max-w-6xl items-center px-4 mx-auto">
+                <div className="container flex h-16 items-center px-8 mx-auto">
                     <div className="flex items-center gap-2">
                         <Bot className="h-8 w-8 text-primary" />
                         <h1 className="text-2xl font-bold">Fle-w</h1>
@@ -599,7 +599,12 @@ export default function Home() {
                         <a href="#about" onClick={(e) => { e.preventDefault(); handleScrollTo('about'); }} className="transition-colors hover:text-primary">About</a>
                         <a href="#features" onClick={(e) => { e.preventDefault(); handleScrollTo('features'); }} className="transition-colors hover:text-primary">Features</a>
                         <a href="#f1-theme" onClick={(e) => { e.preventDefault(); handleScrollTo('f1-theme'); }} className="transition-colors hover:text-primary">Why F1?</a>
-                        <Button onClick={() => setAppState('selecting_mode')}>Get Started</Button>
+                        <Button
+                            onClick={() => setAppState('selecting_mode')}
+                            className="bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20"
+                        >
+                            Login / Sign Up
+                        </Button>
                     </div>
                 </div>
             </header>
