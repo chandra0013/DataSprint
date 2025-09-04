@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import './globals.css';
 import { cn } from '@/lib/utils';
 import { Header } from '@/components/header';
-import { Space_Grotesk, Inter, Playfair_Display } from 'next/font/google';
+import { Space_Grotesk, Inter, Playfair_Display, DM_Sans } from 'next/font/google';
 import { MapsProvider } from './maps-provider';
 
 const spaceGrotesk = Space_Grotesk({ 
@@ -22,6 +22,11 @@ const playfairDisplay = Playfair_Display({
   weight: '700'
 });
 
+const dmSans = DM_Sans({
+  subsets: ['latin'],
+  variable: '--font-dm-sans',
+  weight: ['400', '500', '700'],
+});
 
 export const metadata: Metadata = {
   title: 'Fle-w',
@@ -38,9 +43,9 @@ export default function RootLayout({
        <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Playfair+Display:wght@700&family=Source+Code+Pro:wght@400;500&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Playfair+Display:wght@700&family=Source+Code+Pro:wght@400;500&family=DM+Sans:wght@400;500;700&family=Telegraf&display=swap" rel="stylesheet" />
       </head>
-      <body className={cn('font-body antialiased', spaceGrotesk.variable, inter.variable, playfairDisplay.variable)}>
+      <body className={cn('font-body antialiased', spaceGrotesk.variable, inter.variable, playfairDisplay.variable, dmSans.variable, "font-telegraf")}>
         <MapsProvider>
           {children}
         </MapsProvider>

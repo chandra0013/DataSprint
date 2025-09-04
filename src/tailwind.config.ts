@@ -19,6 +19,8 @@ export default {
       fontFamily: {
         headline: ["var(--font-space-grotesk)", "sans-serif"],
         body: ["var(--font-inter)", "sans-serif"],
+        'dm-sans': ['var(--font-dm-sans)', 'sans-serif'],
+        'telegraf': ['Telegraf', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",
