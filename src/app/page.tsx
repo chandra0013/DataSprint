@@ -1,4 +1,5 @@
 
+
 // @ts-nocheck
 "use client";
 
@@ -144,12 +145,12 @@ const DispatchController = ({ formAction, state }) => {
                 
                 <div className="flex items-center justify-between">
                     <Label htmlFor="traffic-switch" className="flex items-center gap-2"><TrafficCone/> Use Real-Time Traffic</Label>
-                    <Switch id="traffic-switch" name="useTraffic" checked={useTraffic} onCheckedChange={setUseTraffic} />
+                    <Switch id="traffic-switch" name="useTraffic" checked={useTraffic} onCheckedChange={setUseTraffic} value={String(useTraffic)} />
                 </div>
                 
                 <div className="flex items-center justify-between">
                     <Label htmlFor="weather-switch" className="flex items-center gap-2"><Wind/> Use Weather Data</Label>
-                    <Switch id="weather-switch" name="useWeather" checked={useWeather} onCheckedChange={setUseWeather} />
+                    <Switch id="weather-switch" name="useWeather" checked={useWeather} onCheckedChange={setUseWeather} value={String(useWeather)} />
                 </div>
                 
                 <input type="hidden" name="currentTime" value={state.currentTime || new Date('2025-01-09T08:55:00Z').toISOString()} />
@@ -164,7 +165,7 @@ const DispatchController = ({ formAction, state }) => {
              <div className="p-4 border-t border-border">
                 <h3 className="text-lg font-semibold mb-2 flex items-center gap-2"><Terminal /> Logs</h3>
                 <ScrollArea className="h-48 w-full rounded-md border p-2 bg-black/50 font-mono text-xs">
-                    {state.logs?.map((log, i) => <p key={i} className="whitespace-pre-wrap">{log}</p>)}
+                    {state.logs?.map((log, i) => <p key={i} className="whitespace-pre-wrap">{log}</p>).reverse()}
                 </ScrollArea>
             </div>
         </form>
@@ -173,6 +174,8 @@ const DispatchController = ({ formAction, state }) => {
 
 const MapView = ({ result }) => {
     const { vehicles, demands, allocations, mapCenter } = result;
+
+    const COLORS = ["#FF5733", "#33FF57", "#3357FF", "#FF33A1", "#A133FF", "#33FFA1"];
 
     return (
         <div className="h-full w-full relative">
@@ -184,26 +187,75 @@ const MapView = ({ result }) => {
             >
                 {vehicles.map(v => (
                      <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
-                       <span className="text-2xl">
-                        {v.status === 'idle' ? '🟢' : v.status === 'busy' ? '🔴' : '🟠'}
-                        🚗
-                       </span>
+                        <div className="relative">
+                            <span className="text-2xl transform -translate-y-2">🚗</span>
+                             <span className={`absolute -top-1 -right-2 text-xs font-bold px-1 rounded-full ${
+                                v.status === 'idle' ? 'bg-green-500' : 
+                                v.status === 'busy' ? 'bg-red-500' : 'bg-orange-500'
+                            }`}>
+                                {v.id}
+                            </span>
+                        </div>
                      </AdvancedMarker>
                 ))}
 
                  {demands.filter(d => d.status === 'pending' || d.status === 'assigned').map(d => (
                     <React.Fragment key={d.id}>
                         <AdvancedMarker position={d.pickup} title={`Pickup ${d.id}`}>
-                            <span className="text-2xl">
-                                {d.status === 'pending' ? '🔵' : '🟡'}
-                                📦
-                            </span>
+                           <div className="relative">
+                                <span className="text-2xl">📦</span>
+                                <span className={`absolute -top-1 -right-2 text-xs font-bold px-1 rounded-full ${
+                                    d.status === 'pending' ? 'bg-blue-500' : 'bg-yellow-500'
+                                }`}>
+                                    {d.id}
+                                </span>
+                           </div>
                         </AdvancedMarker>
                          <AdvancedMarker position={d.drop} title={`Drop ${d.id}`}>
-                           <span className="text-2xl">📍</span>
+                           <div className="relative">
+                             <span className="text-2xl">📍</span>
+                              <span className="absolute -top-1 -right-2 text-xs font-bold px-1 rounded-full bg-gray-500">
+                                {d.id}
+                              </span>
+                           </div>
                         </AdvancedMarker>
                     </React.Fragment>
                 ))}
+                
+                {/*
+                {allocations.map((alloc, index) => {
+                    const vehicle = vehicles.find(v => v.id === alloc.vehicleId);
+                    const demand = demands.find(d => d.id === alloc.demandId);
+                    if (!vehicle || !demand) return null;
+
+                    const color = COLORS[index % COLORS.length];
+
+                    return (
+                        <React.Fragment key={alloc.id}>
+                           <Polyline
+                                path={[vehicle.position, demand.pickup]}
+                                options={{
+                                  strokeColor: color,
+                                  strokeOpacity: 0.8,
+                                  strokeWeight: 3,
+                                }}
+                            />
+                            <Polyline
+                                path={[demand.pickup, demand.drop]}
+                                options={{
+                                  strokeColor: color,
+                                  strokeOpacity: 0.8,
+                                  strokeWeight: 3,
+                                  icons: [{
+                                      icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW },
+                                      offset: '100%'
+                                  }]
+                                }}
+                            />
+                        </React.Fragment>
+                    )
+                })}
+                */}
 
             </Map>
         </div>
@@ -212,6 +264,20 @@ const MapView = ({ result }) => {
 
 const ResultsDisplay = ({ result }) => {
     const { vehicles, demands, allocations } = result;
+
+    if (!vehicles || vehicles.length === 0) {
+        return (
+             <div className="bg-background/80 backdrop-blur-sm border-l border-border h-full flex items-center justify-center p-4">
+                <div className="text-center">
+                    <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary mb-4" />
+                    <h3 className="text-lg font-semibold">Simulation Not Started</h3>
+                    <p className="text-sm text-muted-foreground">
+                        Press "Process Demands" to begin the fleet optimization.
+                    </p>
+                </div>
+            </div>
+        )
+    }
 
     const assignedVehicles = vehicles.filter(v => v.status === 'busy').length;
     const idleVehicles = vehicles.filter(v => v.status === 'idle').length;
@@ -223,7 +289,7 @@ const ResultsDisplay = ({ result }) => {
     const unassignedDemands = demands.filter(d => d.status === 'unassigned').length;
     const pendingDemands = demands.filter(d => d.status === 'pending').length;
     const totalDemands = demands.length;
-    const assignmentRate = totalDemands > 0 ? (assignedDemands / totalDemands) * 100 : 0;
+    const assignmentRate = totalDemands > 0 ? (assignedDemands / (pendingDemands + assignedDemands + unassignedDemands)) * 100 : 0;
 
     const avgDistance = allocations.length > 0 ? allocations.reduce((sum, alloc) => sum + (alloc.route?.vehicleToPickup?.distance || 0), 0) / allocations.length : 0;
 
@@ -275,7 +341,7 @@ const ResultsDisplay = ({ result }) => {
                         </CardHeader>
                         <CardContent>
                             <p className="text-3xl font-bold">{assignmentRate.toFixed(1)}%</p>
-                            <p className="text-sm text-muted-foreground">{assignedDemands}/{totalDemands} demands assigned</p>
+                            <p className="text-sm text-muted-foreground">{assignedDemands}/{pendingDemands + assignedDemands + unassignedDemands} demands served</p>
                         </CardContent>
                     </Card>
                  </div>

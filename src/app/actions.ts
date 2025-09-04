@@ -79,7 +79,7 @@ async function loadFleetData(): Promise<Vehicle[]> {
 async function loadDemandData(): Promise<Demand[]> {
     const filePath = path.join(process.cwd(), 'data', 'demand_requests.csv');
     const fileContent = await fs.readFile(filePath, 'utf-8');
-    const parsed = Papa.parse(fileContent, { header: true });
+    const parsed = Papa.parse(fileContent, { header: true, skipEmptyLines: true });
 
     return parsed.data.map((d: any) => ({
         id: d.request_id,
@@ -219,7 +219,7 @@ export async function runOptimization(
   } catch (error) {
     console.error(error);
     return {
-      ...prevState!,
+      ...prevState,
       error: `An unexpected error occurred: ${error.message}. Please check data files and try again.`,
     };
   }
