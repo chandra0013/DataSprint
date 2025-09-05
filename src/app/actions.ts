@@ -56,9 +56,7 @@ function loadInitialData(): { vehicles: Vehicle[], demands: Demand[] } | null {
     }
 }
 
-function calculateStats(prevState: OptimizationResult, newVehicles: Vehicle[], newDemands: Demand[], newAllocations: Allocation[]) {
-    const { currentTime } = prevState;
-
+function calculateStats(prevState: OptimizationResult, newVehicles: Vehicle[], newDemands: Demand[], newAllocations: Allocation[], currentTime: string) {
     const busyVehicles = newVehicles.filter(v => v.status !== 'idle' && v.status !== 'maintenance').length;
     const utilization = newVehicles.length > 0 ? (busyVehicles / newVehicles.length) * 100 : 0;
 
@@ -68,20 +66,11 @@ function calculateStats(prevState: OptimizationResult, newVehicles: Vehicle[], n
 
     const totalEarnings = newVehicles.reduce((sum, v) => sum + (v.earnings || 0), 0);
 
-    const availableVehicles = newVehicles.filter(v => v.status === 'idle').length;
-    const pendingDemands = newDemands.filter(d => d.status === 'pending').length;
-
     return {
         utilization,
         assignmentRate,
         totalEarnings,
         avgWaitTime: 0, // Placeholder
-        allocation: {
-            active: newAllocations.length,
-            pendingDemands: pendingDemands,
-            assignedVehicles: busyVehicles,
-            availableVehicles: availableVehicles,
-        }
     };
 }
 
@@ -193,7 +182,7 @@ export async function runOptimization(
       }
     }
     
-    const newStats = calculateStats({ ...prevState, currentTime: current_time_obj.toISOString() }, vehicles, demands, allocations);
+    const newStats = calculateStats(prevState, vehicles, demands, allocations, current_time_obj.toISOString());
 
     return {
       ...prevState,

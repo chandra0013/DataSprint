@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { Map, AdvancedMarker, APIProvider, Pin, useMap } from '@vis.gl/react-google-maps';
+import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, RadialBarChart, RadialBar } from 'recharts';
+
 
 import { Button } from "@/components/ui/button";
 import { Header } from "@/components/header";
@@ -27,6 +29,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import {
   Select,
   SelectContent,
@@ -86,7 +96,7 @@ function RoutePolyline({ vehicle, demand }: { vehicle: Vehicle; demand: Demand }
         const polyline = new window.google.maps.Polyline({
             path: [vehicle.position, demand.pickup],
             geodesic: true,
-            strokeColor: '#3b82f6', 
+            strokeColor: '#3b82f6',
             strokeOpacity: 0.8,
             strokeWeight: 4,
         });
@@ -110,40 +120,38 @@ function MapView({ result }) {
   const { vehicles, demands, allocations, mapCenter } = result;
 
   return (
-    <Card className="h-full w-full overflow-hidden shadow-lg">
-        <Map
-            mapId={'fleet-map'}
-            style={{ width: '100%', height: '100%' }}
-            defaultCenter={mapCenter}
-            defaultZoom={11}
-            gestureHandling={'greedy'}
-            disableDefaultUI={false}
-        >
-            {vehicles.map((v) => (
-                <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
-                    <Pin background={v.status === 'idle' ? '#16a34a' : '#dc2626'} glyphColor={'white'} borderColor={'#4b5563'}>
-                        <Car />
-                    </Pin>
-                </AdvancedMarker>
-            ))}
-            {demands.filter(d => d.status === 'pending').map((d) => (
-               <React.Fragment key={d.id}>
-                    <AdvancedMarker position={d.pickup} title={`Pickup ${d.id}`}>
-                        <Pin background={'#2563eb'} glyphColor={'white'} borderColor={'#4b5563'} />
-                    </AdvancedMarker>
-                     <AdvancedMarker position={d.drop} title={`Drop ${d.id}`}>
-                        <Pin background={'#d97706'} glyphColor={'white'} borderColor={'#4b5563'} />
-                    </AdvancedMarker>
-               </React.Fragment>
-            ))}
-             {allocations.map((alloc) => {
-                const vehicle = vehicles.find(v => v.id === alloc.vehicle_id);
-                const demand = demands.find(d => d.id === alloc.demand_id);
-                if (!vehicle || !demand) return null;
-                return <RoutePolyline key={alloc.id} vehicle={vehicle} demand={demand} />;
-            })}
-        </Map>
-    </Card>
+      <Map
+          mapId={'fleet-map'}
+          style={{ width: '100%', height: '100%' }}
+          defaultCenter={mapCenter}
+          defaultZoom={11}
+          gestureHandling={'greedy'}
+          disableDefaultUI={false}
+      >
+          {vehicles.map((v) => (
+              <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
+                  <Pin background={v.status === 'idle' ? '#16a34a' : '#dc2626'} glyphColor={'white'} borderColor={'#4b5563'}>
+                      <Car />
+                  </Pin>
+              </AdvancedMarker>
+          ))}
+          {demands.filter(d => d.status === 'pending').map((d) => (
+             <React.Fragment key={d.id}>
+                  <AdvancedMarker position={d.pickup} title={`Pickup ${d.id}`}>
+                      <Pin background={'#2563eb'} glyphColor={'white'} borderColor={'#4b5563'} />
+                  </AdvancedMarker>
+                   <AdvancedMarker position={d.drop} title={`Drop ${d.id}`}>
+                      <Pin background={'#d97706'} glyphColor={'white'} borderColor={'#4b5563'} />
+                  </AdvancedMarker>
+             </React.Fragment>
+          ))}
+           {allocations.map((alloc) => {
+              const vehicle = vehicles.find(v => v.id === alloc.vehicle_id);
+              const demand = demands.find(d => d.id === alloc.demand_id);
+              if (!vehicle || !demand) return null;
+              return <RoutePolyline key={alloc.id} vehicle={vehicle} demand={demand} />;
+          })}
+      </Map>
   );
 }
 
@@ -210,81 +218,181 @@ function DispatchController({ formAction, result }) {
     );
 }
 
-function ResultsDisplay({ result }) {
-    const { vehicles, demands, logs } = result;
+const COLORS = {
+    idle: '#22c55e', // green-500
+    busy: '#ef4444', // red-500
+    priority: ['#3b82f6', '#6366f1', '#a855f7', '#ec4899', '#f97316'] // blue, indigo, purple, pink, orange
+};
 
-    const utilization = useMemo(() => {
-        if (!vehicles || vehicles.length === 0) return 0;
-        const busyVehicles = vehicles.filter(v => v.status !== 'idle' && v.status !== 'maintenance').length;
-        return (busyVehicles / vehicles.length) * 100;
-    }, [vehicles]);
-    
-    const assignmentRate = useMemo(() => {
-        if (!demands || demands.length === 0) return 0;
-        const assignedDemands = demands.filter(d => d.status === 'assigned').length;
-        const totalPastDemands = demands.filter(d => new Date(d.requestTime) <= new Date(result.currentTime)).length;
-        if (totalPastDemands === 0) return 0;
-        return (assignedDemands / totalPastDemands) * 100;
-    }, [demands, result.currentTime]);
+const VehicleStatusPieChart = ({ result }) => {
+    "use client";
+    const data = useMemo(() => {
+        if (!result.vehicles) return [];
+        const idle = result.vehicles.filter(v => v.status === 'idle').length;
+        const busy = result.vehicles.length - idle;
+        return [
+            { name: 'Idle', value: idle, color: COLORS.idle },
+            { name: 'Busy', value: busy, color: COLORS.busy },
+        ];
+    }, [result.vehicles]);
 
     return (
-        <Card className="h-full flex flex-col">
-             <CardHeader>
-                <CardTitle>Live Statistics & Logs</CardTitle>
-                <CardDescription>Real-time performance metrics and simulation events.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 flex-grow">
-                <div className="space-y-4">
-                    <div>
-                        <Label>Vehicle Utilization</Label>
-                        <div className="text-2xl font-bold">{utilization.toFixed(1)}%</div>
-                        <Progress value={utilization} className="mt-2 h-3" />
-                    </div>
-                     <div>
-                        <Label>Assignment Rate</Label>
-                        <div className="text-2xl font-bold">{assignmentRate.toFixed(1)}%</div>
-                        <Progress value={assignmentRate} className="mt-2 h-3" />
-                    </div>
-                </div>
+        <ResponsiveContainer width="100%" height={150}>
+            <PieChart>
+                <Pie data={data} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={60} label>
+                    {data.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                </Pie>
+                <Tooltip />
+                <Legend />
+            </PieChart>
+        </ResponsiveContainer>
+    );
+};
 
-                 <div className="h-48 overflow-y-auto p-2 text-sm font-mono bg-muted/50 rounded-md border">
-                    {logs.length === 0 ? (
-                       <p className="text-muted-foreground p-2">Simulation has not started yet.</p>
-                    ) : (
-                       logs.map((log, i) => (
-                        <p key={i} className={`whitespace-pre-wrap ${log.startsWith('✅') ? 'text-green-400' : log.startsWith('⚠️') ? 'text-yellow-400' : ''}`}>
-                            &gt; {log}
-                        </p>
-                       ))
-                    )}
-                </div>
-            </CardContent>
-         </Card>
+const PriorityBreakdownPieChart = ({ result }) => {
+    "use client";
+    const data = useMemo(() => {
+        if (!result.allocations || !result.demands) return [];
+        const priorityCounts = result.allocations.reduce((acc, alloc) => {
+            const demand = result.demands.find(d => d.id === alloc.demand_id);
+            if (demand) {
+                acc[demand.priority] = (acc[demand.priority] || 0) + 1;
+            }
+            return acc;
+        }, {});
+        return Object.entries(priorityCounts).map(([p, count]) => ({
+            name: `Priority ${p}`,
+            value: count,
+            color: COLORS.priority[parseInt(p, 10) - 1] || '#8884d8'
+        }));
+    }, [result.allocations, result.demands]);
+
+    if (data.length === 0) return <p className="text-muted-foreground text-center p-4">No assignments yet.</p>;
+
+    return (
+        <ResponsiveContainer width="100%" height={150}>
+            <PieChart>
+                <Pie data={data} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={60} label>
+                    {data.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                </Pie>
+                <Tooltip />
+            </PieChart>
+        </ResponsiveContainer>
+    );
+};
+
+const PerformanceGauge = ({ name, value }) => {
+    "use client";
+    const endAngle = 360 * (value / 100);
+    return (
+        <div className="text-center">
+            <ResponsiveContainer width="100%" height={120}>
+                <RadialBarChart
+                    cx="50%"
+                    cy="50%"
+                    innerRadius="60%"
+                    outerRadius="80%"
+                    barSize={10}
+                    data={[{ name, value }]}
+                    startAngle={90}
+                    endAngle={90 - 360}
+                >
+                    <RadialBar
+                        minAngle={15}
+                        background
+                        clockWise
+                        dataKey='value'
+                        fill={COLORS.priority[0]}
+                    />
+                    <text
+                        x="50%"
+                        y="50%"
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        className="fill-current text-foreground text-lg font-bold"
+                    >
+                        {`${value.toFixed(1)}%`}
+                    </text>
+                </RadialBarChart>
+            </ResponsiveContainer>
+            <p className="text-sm text-muted-foreground -mt-4">{name}</p>
+        </div>
+    )
+}
+
+const FinancialPerformanceBarChart = ({ result }) => {
+    "use client";
+    const data = useMemo(() => {
+        return result.vehicles.map(v => ({
+            name: v.id,
+            earnings: v.earnings || 0
+        }));
+    }, [result.vehicles]);
+
+    return (
+        <ResponsiveContainer width="100%" height={200}>
+            <BarChart data={data} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
+                <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
+                <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
+                <Tooltip wrapperClassName="!bg-background !border-border" cursor={{ fill: 'rgba(128, 128, 128, 0.1)' }}/>
+                <Bar dataKey="earnings" fill={COLORS.priority[1]} radius={[4, 4, 0, 0]} />
+            </BarChart>
+        </ResponsiveContainer>
     );
 }
 
-// TODO: Future components for extended stats
-const AllocationVisibility = ({ result }) => {
+const AssignmentTable = ({ result }) => {
     "use client";
-    return <Card><CardHeader><CardTitle>Allocation Visibility</CardTitle></CardHeader><CardContent><pre className="text-xs">{JSON.stringify(result.stats?.allocation, null, 2)}</pre></CardContent></Card>
-};
-const PriorityBreakdown = ({ result }) => {
-    "use client";
-    return <Card><CardHeader><CardTitle>Priority Breakdown</CardTitle></CardHeader><CardContent>Pie Chart Here</CardContent></Card>
-};
-const PerformanceMetrics = ({ result }) => {
-    "use client";
-    return <Card><CardHeader><CardTitle>Performance Metrics</CardTitle></CardHeader><CardContent>Gauge/Line Charts Here</CardContent></Card>
-};
-const FinancialPerformance = ({ result }) => {
-    "use client";
-    return <Card><CardHeader><CardTitle>Financial Performance</CardTitle></CardHeader><CardContent>Bar Chart Here</CardContent></Card>
-};
-const VehicleTable = ({ result }) => {
-    "use client";
-    return <Card><CardHeader><CardTitle>Vehicle Stats</CardTitle></CardHeader><CardContent>Table Here</CardContent></Card>
-};
-
+    const assignments = useMemo(() => {
+        if (!result.allocations) return [];
+        return result.allocations.map(alloc => {
+            const vehicle = result.vehicles.find(v => v.id === alloc.vehicle_id);
+            const demand = result.demands.find(d => d.id === alloc.demand_id);
+            const utilization = vehicle ? (result.vehicles.filter(v => v.status === vehicle.status).length / result.vehicles.length) * 100 : 0;
+            return {
+                vehicleId: vehicle?.id || 'N/A',
+                demandId: demand?.id || 'N/A',
+                priority: demand?.priority || 'N/A',
+                utilization: utilization.toFixed(1)
+            }
+        });
+    }, [result]);
+    
+    return (
+        <CardContent>
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Vehicle</TableHead>
+                        <TableHead>Demand</TableHead>
+                        <TableHead>Priority</TableHead>
+                        <TableHead>Utilization (%)</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {assignments.length > 0 ? (
+                        assignments.map((a, i) => (
+                            <TableRow key={i}>
+                                <TableCell>{a.vehicleId}</TableCell>
+                                <TableCell>{a.demandId}</TableCell>
+                                <TableCell>{a.priority}</TableCell>
+                                <TableCell>{a.utilization}%</TableCell>
+                            </TableRow>
+                        ))
+                    ) : (
+                        <TableRow>
+                            <TableCell colSpan={4} className="text-center">No active assignments.</TableCell>
+                        </TableRow>
+                    )}
+                </TableBody>
+            </Table>
+        </CardContent>
+    )
+}
 
 const initialState: OptimizationResult = {
   vehicles: [],
@@ -299,7 +407,6 @@ const initialState: OptimizationResult = {
     assignmentRate: 0,
     totalEarnings: 0,
     avgWaitTime: 0,
-    allocation: {},
   }
 };
 
@@ -322,28 +429,54 @@ function AppContent({ onBack }) {
     return (
         <div className="flex flex-col h-screen bg-muted/20 text-foreground">
             <Header onBack={onBack} />
-            <main className="flex-1 grid grid-cols-1 lg:grid-cols-4 gap-4 p-4 pt-20">
-                {/* --- Left Column: Controls & Stats --- */}
-                <div className="lg:col-span-1 flex flex-col gap-4">
-                   <DispatchController formAction={formAction} result={result}/>
-                   {/* Future placeholders for more stats */}
-                    <div className="flex flex-col gap-4 overflow-y-auto">
-                        <AllocationVisibility result={result} />
-                        <PriorityBreakdown result={result} />
-                        <PerformanceMetrics result={result} />
-                        <FinancialPerformance result={result} />
-                        <VehicleTable result={result} />
-                    </div>
+            <main className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-4 p-4 pt-20">
+                {/* --- Left Column: Map --- */}
+                <div className="lg:col-span-2 rounded-lg overflow-hidden">
+                   <MapView result={result} />
                 </div>
 
-                {/* --- Right Column: Map & Stats --- */}
-                <div className="lg:col-span-3 grid grid-rows-3 gap-4">
-                    <div className="row-span-2 min-h-[400px]">
-                      <MapView result={result} />
-                    </div>
-                    <div className="row-span-1">
-                      <ResultsDisplay result={result} />
-                    </div>
+                {/* --- Right Column: Controls & Stats --- */}
+                <div className="lg:col-span-1 flex flex-col gap-4 overflow-y-auto">
+                    <DispatchController formAction={formAction} result={result}/>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Vehicle Status</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <VehicleStatusPieChart result={result} />
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Priority Breakdown</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <PriorityBreakdownPieChart result={result} />
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Performance Metrics</CardTitle>
+                        </CardHeader>
+                        <CardContent className="flex justify-around">
+                            <PerformanceGauge name="Utilization" value={result.stats?.utilization || 0} />
+                            <PerformanceGauge name="Assignment Rate" value={result.stats?.assignmentRate || 0} />
+                        </CardContent>
+                    </Card>
+                     <Card>
+                        <CardHeader>
+                            <CardTitle>Financial Performance (Earnings)</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                           <FinancialPerformanceBarChart result={result} />
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Live Assignments</CardTitle>
+                        </CardHeader>
+                        <AssignmentTable result={result}/>
+                    </Card>
                 </div>
             </main>
         </div>
@@ -353,11 +486,11 @@ function AppContent({ onBack }) {
 
 export default function Home() {
   const [appState, setAppState] = useState('landing'); // 'landing', 'selecting_mode', 'app_running'
-  
+
   const handleScrollTo = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
-  
+
   if (appState === 'landing') {
       return (
         <div className="bg-background text-white">
@@ -398,9 +531,9 @@ export default function Home() {
                       <h1 className="text-5xl md:text-8xl font-bold tracking-tighter" style={{fontFamily: "'Playfair Display', serif"}}>Fle-w</h1>
                       <p className="mt-4 text-xl md:text-2xl font-light max-w-2xl mx-auto" style={{fontFamily: "'Inter', sans-serif"}}>Seamless, Smart, Real-Time.</p>
                        <motion.div whileHover={{ scale: 1.05 }} className="w-full flex justify-center mt-8">
-                          <Button 
-                              onClick={() => setAppState('selecting_mode')} 
-                              size="lg" 
+                          <Button
+                              onClick={() => setAppState('selecting_mode')}
+                              size="lg"
                               className="bg-white/10 text-white backdrop-blur-md border border-white/20 hover:bg-white/20 h-14 px-10 rounded-full text-lg font-semibold transition-all duration-300"
                           >
                               Get Started
