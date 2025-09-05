@@ -2,8 +2,8 @@
 // @ts-nocheck
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import React, { useState, useEffect, useMemo, useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import Image from "next/image";
 import {
     Bot,
@@ -246,7 +246,7 @@ const initialState: OptimizationResult = {
 
 
 function AppContent({ onBack }) {
-    const [result, formAction] = useFormState(runOptimization, initialState);
+    const [result, formAction] = useActionState(runOptimization, initialState);
     const { toast } = useToast();
 
      useEffect(() => {
@@ -465,3 +465,5 @@ export default function Home() {
 
   return null;
 }
+
+    
