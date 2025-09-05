@@ -39,7 +39,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { runOptimization } from './actions';
-import { CITIES, type OptimizationResult, type Vehicle, type Demand } from '@/lib/data';
+import { CITIES, type OptimizationResult, type Vehicle, type Demand, type Allocation } from '@/lib/data';
 import { useToast } from "@/hooks/use-toast";
 
 
@@ -86,7 +86,7 @@ function RoutePolyline({ vehicle, demand }: { vehicle: Vehicle; demand: Demand }
         const polyline = new window.google.maps.Polyline({
             path: [vehicle.position, demand.pickup],
             geodesic: true,
-            strokeColor: '#FF0000', // Red for assigned route
+            strokeColor: '#3b82f6', 
             strokeOpacity: 0.8,
             strokeWeight: 4,
         });
@@ -264,11 +264,26 @@ function ResultsDisplay({ result }) {
 }
 
 // TODO: Future components for extended stats
-const AllocationVisibility = ({ result }) => <Card><CardHeader><CardTitle>Allocation Visibility</CardTitle></CardHeader><CardContent><pre className="text-xs">{JSON.stringify(result.stats?.allocation, null, 2)}</pre></CardContent></Card>;
-const PriorityBreakdown = ({ result }) => <Card><CardHeader><CardTitle>Priority Breakdown</CardTitle></CardHeader><CardContent>Pie Chart Here</CardContent></Card>;
-const PerformanceMetrics = ({ result }) => <Card><CardHeader><CardTitle>Performance Metrics</CardTitle></CardHeader><CardContent>Gauge/Line Charts Here</CardContent></Card>;
-const FinancialPerformance = ({ result }) => <Card><CardHeader><CardTitle>Financial Performance</CardTitle></CardHeader><CardContent>Bar Chart Here</CardContent></Card>;
-const VehicleTable = ({ result }) => <Card><CardHeader><CardTitle>Vehicle Stats</CardTitle></CardHeader><CardContent>Table Here</CardContent></Card>;
+const AllocationVisibility = ({ result }) => {
+    "use client";
+    return <Card><CardHeader><CardTitle>Allocation Visibility</CardTitle></CardHeader><CardContent><pre className="text-xs">{JSON.stringify(result.stats?.allocation, null, 2)}</pre></CardContent></Card>
+};
+const PriorityBreakdown = ({ result }) => {
+    "use client";
+    return <Card><CardHeader><CardTitle>Priority Breakdown</CardTitle></CardHeader><CardContent>Pie Chart Here</CardContent></Card>
+};
+const PerformanceMetrics = ({ result }) => {
+    "use client";
+    return <Card><CardHeader><CardTitle>Performance Metrics</CardTitle></CardHeader><CardContent>Gauge/Line Charts Here</CardContent></Card>
+};
+const FinancialPerformance = ({ result }) => {
+    "use client";
+    return <Card><CardHeader><CardTitle>Financial Performance</CardTitle></CardHeader><CardContent>Bar Chart Here</CardContent></Card>
+};
+const VehicleTable = ({ result }) => {
+    "use client";
+    return <Card><CardHeader><CardTitle>Vehicle Stats</CardTitle></CardHeader><CardContent>Table Here</CardContent></Card>
+};
 
 
 const initialState: OptimizationResult = {
@@ -308,12 +323,17 @@ function AppContent({ onBack }) {
         <div className="flex flex-col h-screen bg-muted/20 text-foreground">
             <Header onBack={onBack} />
             <main className="flex-1 grid grid-cols-1 lg:grid-cols-4 gap-4 p-4 pt-20">
-                {/* --- Left Column: Controls --- */}
+                {/* --- Left Column: Controls & Stats --- */}
                 <div className="lg:col-span-1 flex flex-col gap-4">
                    <DispatchController formAction={formAction} result={result}/>
                    {/* Future placeholders for more stats */}
-                   {/* <AllocationVisibility result={result} /> */}
-                   {/* <PriorityBreakdown result={result} /> */}
+                    <div className="flex flex-col gap-4 overflow-y-auto">
+                        <AllocationVisibility result={result} />
+                        <PriorityBreakdown result={result} />
+                        <PerformanceMetrics result={result} />
+                        <FinancialPerformance result={result} />
+                        <VehicleTable result={result} />
+                    </div>
                 </div>
 
                 {/* --- Right Column: Map & Stats --- */}
