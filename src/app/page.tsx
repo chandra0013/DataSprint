@@ -597,7 +597,7 @@ function AppContent({ onBack }) {
                                           </>
                                       )}
                                   </Button>
-                                  <Button variant="outline" size="lg" onClick={onDownload} type="button">
+                                  <Button variant="outline" size="lg" onClick={handleDownloadReport} type="button">
                                       <Download className="mr-2 h-4 w-4" />
                                       Report
                                   </Button>
