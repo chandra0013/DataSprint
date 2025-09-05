@@ -19,7 +19,8 @@ import {
     Send,
     RefreshCw,
     MessageSquare,
-    Lightbulb
+    Lightbulb,
+    Info
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { Map, AdvancedMarker, APIProvider, Pin, useMap } from '@vis.gl/react-google-maps';
@@ -58,6 +59,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Tooltip as UITooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { runOptimization, getAIAssistantResponse } from './actions';
 import { CITIES, type OptimizationResult, type Vehicle, type Demand, type Allocation } from '@/lib/data';
 import { useToast } from "@/hooks/use-toast";
@@ -185,9 +187,26 @@ function MapView({ result, showTraffic, ref }) {
 
           {vehicles.map((v) => (
               <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
-                  <Pin background={v.status === 'idle' ? '#16a34a' : '#dc2626'} glyphColor={'white'} borderColor={'#4b5563'}>
-                      <Car />
-                  </Pin>
+                <TooltipProvider>
+                    <UITooltip>
+                        <TooltipTrigger>
+                            <Pin background={v.status === 'idle' ? '#16a34a' : '#dc2626'} glyphColor={'white'} borderColor={'#4b5563'}>
+                                <Car />
+                            </Pin>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                            <p className="font-bold">Vehicle {v.id}</p>
+                            <p>Status: <span className="font-medium">{v.status}</span></p>
+                            <p>Fuel: <span className="font-medium">{v.fuelLevel?.toFixed(1)}%</span></p>
+                             {v.assigned_demand && (
+                                <>
+                                <p>Demand: <span className="font-medium">{v.assigned_demand}</span></p>
+                                <p>Assigned at: <span className="font-medium">{allocations.find(a => a.vehicle_id === v.id)?.created_at.toLocaleTimeString()}</span></p>
+                                </>
+                            )}
+                        </TooltipContent>
+                    </UITooltip>
+                </TooltipProvider>
               </AdvancedMarker>
           ))}
           {demands.filter(d => d.status === 'pending').map((d) => (
@@ -734,9 +753,19 @@ function AppContent({ onBack }) {
     );
 }
 
+function GovernanceScreen({ onBack }) {
+    return (
+        <div className="flex flex-col h-screen bg-muted/20 text-foreground">
+            <Header onBack={onBack} />
+            <main className="flex-1">
+                {/* This is the blank screen */}
+            </main>
+        </div>
+    );
+}
 
 export default function Home() {
-  const [appState, setAppState] = useState('landing'); // 'landing', 'selecting_mode', 'app_running'
+  const [appState, setAppState] = useState('landing'); // 'landing', 'selecting_mode', 'app_running', 'governance_mode'
 
   const handleScrollTo = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -901,7 +930,7 @@ export default function Home() {
                         icon={<ShieldCheck size={32} />}
                         title="Governance"
                         description="Manage and dispatch public sector vehicles for services like waste management, emergency response, or infrastructure maintenance."
-                        onClick={() => setAppState('app_running')}
+                        onClick={() => setAppState('governance_mode')}
                     />
                 </div>
                 <div className="text-center mt-12">
@@ -911,6 +940,10 @@ export default function Home() {
         </div>
       )
   }
+  
+  if (appState === 'governance_mode') {
+      return <GovernanceScreen onBack={() => setAppState('selecting_mode')} />;
+  }
 
   if (appState === 'app_running') {
       return <AppContent onBack={() => setAppState('selecting_mode')} />;
@@ -919,4 +952,3 @@ export default function Home() {
 
   return null;
 }
-
