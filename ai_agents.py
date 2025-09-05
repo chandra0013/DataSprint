@@ -326,130 +326,6 @@ class ReinforcementLearningAgent:
             except Exception as e:
                 logger.error(f"Error loading RL model: {e}")
 
-class GeneticAlgorithmOptimizer:
-    """Genetic Algorithm for fleet optimization"""
-    
-    def __init__(self, population_size: int = 50, generations: int = 100):
-        self.population_size = population_size
-        self.generations = generations
-        self.mutation_rate = 0.1
-        self.crossover_rate = 0.8
-        
-    def optimize_allocation(self, vehicles: List, demands: List) -> List[Tuple[int, int]]:
-        """Optimize vehicle-demand allocation using genetic algorithm"""
-        if not demands or not vehicles:
-            return []
-        
-        # Initialize population
-        population = self._initialize_population(vehicles, demands)
-        
-        for generation in range(self.generations):
-            # Evaluate fitness
-            fitness_scores = [self._evaluate_fitness(individual, vehicles, demands) for individual in population]
-            
-            # Selection
-            parents = self._selection(population, fitness_scores)
-            
-            # Crossover and mutation
-            offspring = []
-            for i in range(0, len(parents), 2):
-                if i + 1 < len(parents):
-                    child1, child2 = self._crossover(parents[i], parents[i + 1])
-                    child1 = self._mutate(child1, vehicles, demands)
-                    child2 = self._mutate(child2, vehicles, demands)
-                    offspring.extend([child1, child2])
-            
-            # Replace population
-            population = offspring[:self.population_size]
-        
-        # Return best solution
-        final_fitness = [self._evaluate_fitness(individual, vehicles, demands) for individual in population]
-        best_idx = np.argmax(final_fitness)
-        return population[best_idx]
-    
-    def _initialize_population(self, vehicles: List, demands: List) -> List[List[Tuple[int, int]]]:
-        """Initialize random population of allocations"""
-        population = []
-        for _ in range(self.population_size):
-            individual = []
-            available_vehicles = list(range(len(vehicles)))
-            random.shuffle(available_vehicles)
-            
-            for demand_idx in range(len(demands)):
-                if available_vehicles:
-                    vehicle_idx = available_vehicles.pop(0)
-                    individual.append((vehicle_idx, demand_idx))
-                else:
-                    individual.append((-1, demand_idx))  # Unassigned
-            
-            population.append(individual)
-        return population
-    
-    def _evaluate_fitness(self, individual: List[Tuple[int, int]], vehicles: List, demands: List) -> float:
-        """Evaluate fitness of an allocation"""
-        total_score = 0.0
-        
-        for vehicle_idx, demand_idx in individual:
-            if vehicle_idx == -1:  # Unassigned
-                total_score -= 10  # Penalty for unassigned demands
-                continue
-            
-            if vehicle_idx >= len(vehicles) or demand_idx >= len(demands):
-                continue
-            
-            vehicle = vehicles[vehicle_idx]
-            demand = demands[demand_idx]
-            
-            # Distance-based score
-            distance = self._calculate_distance(vehicle.location, demand.pickup_location)
-            distance_score = max(0, 10 - distance / 5)  # Higher score for closer assignments
-            
-            # Priority-based score
-            priority_score = demand.priority * 2
-            
-            # Capacity-based score
-            capacity_score = 5 if vehicle.capacity >= demand.passengers else 0
-            
-            total_score += distance_score + priority_score + capacity_score
-        
-        return total_score
-    
-    def _calculate_distance(self, loc1: Tuple[float, float], loc2: Tuple[float, float]) -> float:
-        """Calculate distance between two locations"""
-        return np.sqrt((loc1[0] - loc2[0])**2 + (loc1[1] - loc2[1])**2) * 111  # Approximate km
-    
-    def _selection(self, population: List, fitness_scores: List[float]) -> List:
-        """Tournament selection"""
-        parents = []
-        for _ in range(len(population)):
-            # Tournament of size 3
-            tournament = random.sample(list(zip(population, fitness_scores)), 3)
-            winner = max(tournament, key=lambda x: x[1])[0]
-            parents.append(winner)
-        return parents
-    
-    def _crossover(self, parent1: List, parent2: List) -> Tuple[List, List]:
-        """Single-point crossover"""
-        if random.random() > self.crossover_rate:
-            return parent1.copy(), parent2.copy()
-        
-        crossover_point = random.randint(1, len(parent1) - 1)
-        child1 = parent1[:crossover_point] + parent2[crossover_point:]
-        child2 = parent2[:crossover_point] + parent1[crossover_point:]
-        return child1, child2
-    
-    def _mutate(self, individual: List, vehicles: List, demands: List) -> List:
-        """Mutate individual by swapping assignments"""
-        if random.random() > self.mutation_rate:
-            return individual
-        
-        mutated = individual.copy()
-        if len(mutated) > 1:
-            i, j = random.sample(range(len(mutated)), 2)
-            mutated[i], mutated[j] = mutated[j], mutated[i]
-        
-        return mutated
-
 class AgenticFleetOptimizer:
     """Main agentic AI system for continuous fleet optimization"""
     
@@ -770,3 +646,127 @@ def initialize_ai_agent(api_client):
 def get_ai_agent():
     """Get the global AI agent instance"""
     return ai_agent
+
+class GeneticAlgorithmOptimizer:
+    """Genetic Algorithm for fleet optimization"""
+    
+    def __init__(self, population_size: int = 50, generations: int = 100):
+        self.population_size = population_size
+        self.generations = generations
+        self.mutation_rate = 0.1
+        self.crossover_rate = 0.8
+        
+    def optimize_allocation(self, vehicles: List, demands: List) -> List[Tuple[int, int]]:
+        """Optimize vehicle-demand allocation using genetic algorithm"""
+        if not demands or not vehicles:
+            return []
+        
+        # Initialize population
+        population = self._initialize_population(vehicles, demands)
+        
+        for generation in range(self.generations):
+            # Evaluate fitness
+            fitness_scores = [self._evaluate_fitness(individual, vehicles, demands) for individual in population]
+            
+            # Selection
+            parents = self._selection(population, fitness_scores)
+            
+            # Crossover and mutation
+            offspring = []
+            for i in range(0, len(parents), 2):
+                if i + 1 < len(parents):
+                    child1, child2 = self._crossover(parents[i], parents[i + 1])
+                    child1 = self._mutate(child1, vehicles, demands)
+                    child2 = self._mutate(child2, vehicles, demands)
+                    offspring.extend([child1, child2])
+            
+            # Replace population
+            population = offspring[:self.population_size]
+        
+        # Return best solution
+        final_fitness = [self._evaluate_fitness(individual, vehicles, demands) for individual in population]
+        best_idx = np.argmax(final_fitness)
+        return population[best_idx]
+    
+    def _initialize_population(self, vehicles: List, demands: List) -> List[List[Tuple[int, int]]]:
+        """Initialize random population of allocations"""
+        population = []
+        for _ in range(self.population_size):
+            individual = []
+            available_vehicles = list(range(len(vehicles)))
+            random.shuffle(available_vehicles)
+            
+            for demand_idx in range(len(demands)):
+                if available_vehicles:
+                    vehicle_idx = available_vehicles.pop(0)
+                    individual.append((vehicle_idx, demand_idx))
+                else:
+                    individual.append((-1, demand_idx))  # Unassigned
+            
+            population.append(individual)
+        return population
+    
+    def _evaluate_fitness(self, individual: List[Tuple[int, int]], vehicles: List, demands: List) -> float:
+        """Evaluate fitness of an allocation"""
+        total_score = 0.0
+        
+        for vehicle_idx, demand_idx in individual:
+            if vehicle_idx == -1:  # Unassigned
+                total_score -= 10  # Penalty for unassigned demands
+                continue
+            
+            if vehicle_idx >= len(vehicles) or demand_idx >= len(demands):
+                continue
+            
+            vehicle = vehicles[vehicle_idx]
+            demand = demands[demand_idx]
+            
+            # Distance-based score
+            distance = self._calculate_distance(vehicle.location, demand.pickup_location)
+            distance_score = max(0, 10 - distance / 5)  # Higher score for closer assignments
+            
+            # Priority-based score
+            priority_score = demand.priority * 2
+            
+            # Capacity-based score
+            capacity_score = 5 if vehicle.capacity >= demand.passengers else 0
+            
+            total_score += distance_score + priority_score + capacity_score
+        
+        return total_score
+    
+    def _calculate_distance(self, loc1: Tuple[float, float], loc2: Tuple[float, float]) -> float:
+        """Calculate distance between two locations"""
+        return np.sqrt((loc1[0] - loc2[0])**2 + (loc1[1] - loc2[1])**2) * 111  # Approximate km
+    
+    def _selection(self, population: List, fitness_scores: List[float]) -> List:
+        """Tournament selection"""
+        parents = []
+        for _ in range(len(population)):
+            # Tournament of size 3
+            tournament = random.sample(list(zip(population, fitness_scores)), 3)
+            winner = max(tournament, key=lambda x: x[1])[0]
+            parents.append(winner)
+        return parents
+    
+    def _crossover(self, parent1: List, parent2: List) -> Tuple[List, List]:
+        """Single-point crossover"""
+        if random.random() > self.crossover_rate:
+            return parent1.copy(), parent2.copy()
+        
+        crossover_point = random.randint(1, len(parent1) - 1)
+        child1 = parent1[:crossover_point] + parent2[crossover_point:]
+        child2 = parent2[:crossover_point] + parent1[crossover_point:]
+        return child1, child2
+    
+    def _mutate(self, individual: List, vehicles: List, demands: List) -> List:
+        """Mutate individual by swapping assignments"""
+        if random.random() > self.mutation_rate:
+            return individual
+        
+        mutated = individual.copy()
+        if len(mutated) > 1:
+            i, j = random.sample(range(len(mutated)), 2)
+            mutated[i], mutated[j] = mutated[j], mutated[i]
+        
+        return mutated

@@ -1,8 +1,7 @@
-
 // @ts-nocheck
 "use client";
 
-import React, { useState, useEffect, useMemo, useActionState } from "react";
+import React, { useState, useEffect, useMemo, useActionState, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import Image from "next/image";
 import {
@@ -13,11 +12,14 @@ import {
     ShieldCheck,
     Sparkles,
     Zap,
-    Play
+    Play,
+    Download
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { Map, AdvancedMarker, APIProvider, Pin, useMap } from '@vis.gl/react-google-maps';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, RadialBarChart, RadialBar } from 'recharts';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 
 import { Button } from "@/components/ui/button";
@@ -116,10 +118,11 @@ function RoutePolyline({ vehicle, demand }: { vehicle: Vehicle; demand: Demand }
 // #### MAIN APP COMPONENTS ####
 // ############################
 
-function MapView({ result }) {
+function MapView({ result, ref }) {
   const { vehicles, demands, allocations, mapCenter } = result;
 
   return (
+    <div ref={ref} className="w-full h-full">
       <Map
           mapId={'fleet-map'}
           style={{ width: '100%', height: '100%' }}
@@ -152,10 +155,11 @@ function MapView({ result }) {
               return <RoutePolyline key={alloc.id} vehicle={vehicle} demand={demand} />;
           })}
       </Map>
+    </div>
   );
 }
 
-function DispatchController({ formAction, result }) {
+function DispatchController({ formAction, result, onDownload }) {
     const { pending } = useFormStatus();
 
     return (
@@ -197,14 +201,21 @@ function DispatchController({ formAction, result }) {
                     </div>
                     <input type="hidden" name="currentTime" value={result.currentTime || initialState.currentTime} />
 
-                    <Button type="submit" disabled={pending} className="w-full !mt-8" size="lg">
-                        {pending ? "Processing..." : (
-                            <>
-                                <Play className="mr-2 h-4 w-4" />
-                                Process Demands
-                            </>
-                        )}
-                    </Button>
+                    <div className="flex gap-2 !mt-8">
+                      <Button type="submit" disabled={pending} className="w-full" size="lg">
+                          {pending ? "Processing..." : (
+                              <>
+                                  <Play className="mr-2 h-4 w-4" />
+                                  Process Demands
+                              </>
+                          )}
+                      </Button>
+                      <Button variant="outline" size="lg" onClick={onDownload} >
+                          <Download className="mr-2 h-4 w-4" />
+                          Report
+                      </Button>
+                    </div>
+
 
                     {result?.error && (
                         <Alert variant="destructive" className="mt-4">
@@ -224,7 +235,7 @@ const COLORS = {
     priority: ['#3b82f6', '#6366f1', '#a855f7', '#ec4899', '#f97316'] // blue, indigo, purple, pink, orange
 };
 
-const VehicleStatusPieChart = ({ result }) => {
+const VehicleStatusPieChart = React.forwardRef(({ result }, ref) => {
     "use client";
     const data = useMemo(() => {
         if (!result.vehicles) return [];
@@ -237,21 +248,23 @@ const VehicleStatusPieChart = ({ result }) => {
     }, [result.vehicles]);
 
     return (
-        <ResponsiveContainer width="100%" height={150}>
-            <PieChart>
-                <Pie data={data} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={60} label>
-                    {data.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                </Pie>
-                <Tooltip />
-                <Legend />
-            </PieChart>
-        </ResponsiveContainer>
+        <div ref={ref}>
+          <ResponsiveContainer width="100%" height={150}>
+              <PieChart>
+                  <Pie data={data} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={60} label>
+                      {data.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                  </Pie>
+                  <Tooltip />
+                  <Legend />
+              </PieChart>
+          </ResponsiveContainer>
+        </div>
     );
-};
+});
 
-const PriorityBreakdownPieChart = ({ result }) => {
+const PriorityBreakdownPieChart = React.forwardRef(({ result }, ref) => {
     "use client";
     const data = useMemo(() => {
         if (!result.allocations || !result.demands) return [];
@@ -272,24 +285,26 @@ const PriorityBreakdownPieChart = ({ result }) => {
     if (data.length === 0) return <p className="text-muted-foreground text-center p-4">No assignments yet.</p>;
 
     return (
-        <ResponsiveContainer width="100%" height={150}>
-            <PieChart>
-                <Pie data={data} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={60} label>
-                    {data.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                </Pie>
-                <Tooltip />
-            </PieChart>
-        </ResponsiveContainer>
+        <div ref={ref}>
+          <ResponsiveContainer width="100%" height={150}>
+              <PieChart>
+                  <Pie data={data} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={60} label>
+                      {data.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                  </Pie>
+                  <Tooltip />
+              </PieChart>
+          </ResponsiveContainer>
+        </div>
     );
-};
+});
 
-const PerformanceGauge = ({ name, value }) => {
+const PerformanceGauge = React.forwardRef(({ name, value }, ref) => {
     "use client";
     const endAngle = 360 * (value / 100);
     return (
-        <div className="text-center">
+        <div className="text-center" ref={ref}>
             <ResponsiveContainer width="100%" height={120}>
                 <RadialBarChart
                     cx="50%"
@@ -322,9 +337,9 @@ const PerformanceGauge = ({ name, value }) => {
             <p className="text-sm text-muted-foreground -mt-4">{name}</p>
         </div>
     )
-}
+});
 
-const FinancialPerformanceBarChart = ({ result }) => {
+const FinancialPerformanceBarChart = React.forwardRef(({ result }, ref) => {
     "use client";
     const data = useMemo(() => {
         return result.vehicles.map(v => ({
@@ -334,18 +349,20 @@ const FinancialPerformanceBarChart = ({ result }) => {
     }, [result.vehicles]);
 
     return (
-        <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={data} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
-                <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
-                <Tooltip wrapperClassName="!bg-background !border-border" cursor={{ fill: 'rgba(128, 128, 128, 0.1)' }}/>
-                <Bar dataKey="earnings" fill={COLORS.priority[1]} radius={[4, 4, 0, 0]} />
-            </BarChart>
-        </ResponsiveContainer>
+        <div ref={ref}>
+          <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={data} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
+                  <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
+                  <Tooltip wrapperClassName="!bg-background !border-border" cursor={{ fill: 'rgba(128, 128, 128, 0.1)' }}/>
+                  <Bar dataKey="earnings" fill={COLORS.priority[1]} radius={[4, 4, 0, 0]} />
+              </BarChart>
+          </ResponsiveContainer>
+        </div>
     );
-}
+});
 
-const AssignmentTable = ({ result }) => {
+const AssignmentTable = React.forwardRef(({ result }, ref) => {
     "use client";
     const assignments = useMemo(() => {
         if (!result.allocations) return [];
@@ -363,7 +380,7 @@ const AssignmentTable = ({ result }) => {
     }, [result]);
     
     return (
-        <CardContent>
+        <CardContent ref={ref}>
             <Table>
                 <TableHeader>
                     <TableRow>
@@ -392,7 +409,7 @@ const AssignmentTable = ({ result }) => {
             </Table>
         </CardContent>
     )
-}
+});
 
 const initialState: OptimizationResult = {
   vehicles: [],
@@ -415,6 +432,64 @@ function AppContent({ onBack }) {
     const [result, formAction] = useActionState(runOptimization, initialState);
     const { toast } = useToast();
 
+    // Refs for capturing components as images
+    const mapRef = useRef(null);
+    const vehicleStatusChartRef = useRef(null);
+    const priorityBreakdownChartRef = useRef(null);
+    const utilizationGaugeRef = useRef(null);
+    const assignmentRateGaugeRef = useRef(null);
+    const financialChartRef = useRef(null);
+    const assignmentTableRef = useRef(null);
+
+    const handleDownloadReport = async () => {
+        toast({ title: 'Generating Report...', description: 'Please wait while we capture the dashboard data.' });
+
+        const doc = new jsPDF();
+        let yPos = 20;
+
+        // Title
+        doc.setFontSize(22);
+        doc.text("Fleet Optimization Report", 105, yPos, { align: 'center' });
+        yPos += 10;
+        doc.setFontSize(12);
+        doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 105, yPos, { align: 'center' });
+        yPos += 20;
+
+        // --- Helper to add sections ---
+        const addImageSection = async (title, elementRef, y) => {
+            if (y + 80 > 280) { // Check if new page is needed
+                doc.addPage();
+                y = 20;
+            }
+            doc.setFontSize(16);
+            doc.text(title, 15, y);
+            y += 10;
+            if (elementRef.current) {
+                try {
+                    const canvas = await html2canvas(elementRef.current, { backgroundColor: '#111827' }); // Dark background for charts
+                    const imgData = canvas.toDataURL('image/png');
+                    doc.addImage(imgData, 'PNG', 15, y, 180, 80);
+                    y += 90;
+                } catch(e) {
+                    console.error("Error capturing element:", e);
+                    doc.text("Error rendering chart.", 15, y);
+                    y += 10;
+                }
+            }
+            return y;
+        };
+        
+        // --- Add Sections to PDF ---
+        yPos = await addImageSection("Fleet Allocation Map", mapRef, yPos);
+        yPos = await addImageSection("Vehicle Status", vehicleStatusChartRef, yPos);
+        yPos = await addImageSection("Priority Breakdown", priorityBreakdownChartRef, yPos);
+        yPos = await addImageSection("Financial Performance", financialChartRef, yPos);
+        yPos = await addImageSection("Assignment Table", assignmentTableRef, yPos);
+        
+        doc.save(`fleet-report-${new Date().toISOString().split('T')[0]}.pdf`);
+        toast({ title: 'Report Downloaded', description: 'Your PDF report has been saved.' });
+    };
+
      useEffect(() => {
         if (result.error) {
             toast({
@@ -432,18 +507,18 @@ function AppContent({ onBack }) {
             <main className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-4 p-4 pt-20">
                 {/* --- Left Column: Map --- */}
                 <div className="lg:col-span-2 rounded-lg overflow-hidden">
-                   <MapView result={result} />
+                   <MapView result={result} ref={mapRef} />
                 </div>
 
                 {/* --- Right Column: Controls & Stats --- */}
                 <div className="lg:col-span-1 flex flex-col gap-4 overflow-y-auto">
-                    <DispatchController formAction={formAction} result={result}/>
+                    <DispatchController formAction={formAction} result={result} onDownload={handleDownloadReport} />
                     <Card>
                         <CardHeader>
                             <CardTitle>Vehicle Status</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <VehicleStatusPieChart result={result} />
+                            <VehicleStatusPieChart result={result} ref={vehicleStatusChartRef} />
                         </CardContent>
                     </Card>
                     <Card>
@@ -451,7 +526,7 @@ function AppContent({ onBack }) {
                             <CardTitle>Priority Breakdown</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <PriorityBreakdownPieChart result={result} />
+                            <PriorityBreakdownPieChart result={result} ref={priorityBreakdownChartRef} />
                         </CardContent>
                     </Card>
                     <Card>
@@ -459,8 +534,8 @@ function AppContent({ onBack }) {
                             <CardTitle>Performance Metrics</CardTitle>
                         </CardHeader>
                         <CardContent className="flex justify-around">
-                            <PerformanceGauge name="Utilization" value={result.stats?.utilization || 0} />
-                            <PerformanceGauge name="Assignment Rate" value={result.stats?.assignmentRate || 0} />
+                            <PerformanceGauge name="Utilization" value={result.stats?.utilization || 0} ref={utilizationGaugeRef} />
+                            <PerformanceGauge name="Assignment Rate" value={result.stats?.assignmentRate || 0} ref={assignmentRateGaugeRef} />
                         </CardContent>
                     </Card>
                      <Card>
@@ -468,14 +543,14 @@ function AppContent({ onBack }) {
                             <CardTitle>Financial Performance (Earnings)</CardTitle>
                         </CardHeader>
                         <CardContent>
-                           <FinancialPerformanceBarChart result={result} />
+                           <FinancialPerformanceBarChart result={result} ref={financialChartRef} />
                         </CardContent>
                     </Card>
                     <Card>
                         <CardHeader>
                             <CardTitle>Live Assignments</CardTitle>
                         </CardHeader>
-                        <AssignmentTable result={result}/>
+                        <AssignmentTable result={result} ref={assignmentTableRef} />
                     </Card>
                 </div>
             </main>
