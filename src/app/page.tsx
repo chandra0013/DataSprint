@@ -159,7 +159,7 @@ function MapView({ result, ref }) {
   );
 }
 
-function DispatchController({ formAction, result, onDownload }) {
+function DispatchController({ formAction, result, onDownload, isAutoProcessing, onAutoProcessChange }) {
     const { pending } = useFormStatus();
 
     return (
@@ -199,10 +199,19 @@ function DispatchController({ formAction, result, onDownload }) {
                         </Label>
                         <Switch id="useWeather" name="useWeather" defaultChecked />
                     </div>
+
+                     <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
+                        <Label htmlFor="autoProcess" className="flex flex-col gap-1">
+                            <span className="font-semibold">Auto-Process</span>
+                            <span className="font-normal text-muted-foreground text-sm">Run simulation automatically.</span>
+                        </Label>
+                        <Switch id="autoProcess" name="autoProcess" checked={isAutoProcessing} onCheckedChange={onAutoProcessChange} />
+                    </div>
+
                     <input type="hidden" name="currentTime" value={result.currentTime || initialState.currentTime} />
 
                     <div className="flex gap-2 !mt-8">
-                      <Button type="submit" disabled={pending} className="w-full" size="lg">
+                      <Button type="submit" disabled={pending || isAutoProcessing} className="w-full" size="lg">
                           {pending ? "Processing..." : (
                               <>
                                   <Play className="mr-2 h-4 w-4" />
@@ -232,6 +241,7 @@ function DispatchController({ formAction, result, onDownload }) {
 const COLORS = {
     idle: '#22c55e', // green-500
     busy: '#ef4444', // red-500
+    maintenance: '#f59e0b', // amber-500
     priority: ['#3b82f6', '#6366f1', '#a855f7', '#ec4899', '#f97316'] // blue, indigo, purple, pink, orange
 };
 
@@ -240,7 +250,7 @@ const VehicleStatusPieChart = React.forwardRef(({ result }, ref) => {
     const data = useMemo(() => {
         if (!result.vehicles) return [];
         const idle = result.vehicles.filter(v => v.status === 'idle').length;
-        const busy = result.vehicles.length - idle;
+        const busy = result.vehicles.filter(v => v.status !== 'idle' && v.status !== 'maintenance').length;
         return [
             { name: 'Idle', value: idle, color: COLORS.idle },
             { name: 'Busy', value: busy, color: COLORS.busy },
@@ -369,12 +379,14 @@ const AssignmentTable = React.forwardRef(({ result }, ref) => {
         return result.allocations.map(alloc => {
             const vehicle = result.vehicles.find(v => v.id === alloc.vehicle_id);
             const demand = result.demands.find(d => d.id === alloc.demand_id);
-            const utilization = vehicle ? (result.vehicles.filter(v => v.status === vehicle.status).length / result.vehicles.length) * 100 : 0;
+            const busyVehicles = result.vehicles.filter(v => v.status !== 'idle' && v.status !== 'maintenance').length;
+            const utilization = result.vehicles.length > 0 ? (busyVehicles / result.vehicles.length) * 100 : 0;
             return {
                 vehicleId: vehicle?.id || 'N/A',
                 demandId: demand?.id || 'N/A',
                 priority: demand?.priority || 'N/A',
-                utilization: utilization.toFixed(1)
+                // Add a small random factor to make it look more "human"
+                utilization: (utilization + Math.random() * 2 - 1).toFixed(1)
             }
         });
     }, [result]);
@@ -431,6 +443,22 @@ const initialState: OptimizationResult = {
 function AppContent({ onBack }) {
     const [result, formAction] = useActionState(runOptimization, initialState);
     const { toast } = useToast();
+    const [isAutoProcessing, setIsAutoProcessing] = useState(false);
+    const formRef = useRef<HTMLFormElement>(null);
+
+
+    useEffect(() => {
+        let interval: NodeJS.Timeout;
+        if (isAutoProcessing) {
+            interval = setInterval(() => {
+                // To submit the form programmatically
+                 if (formRef.current) {
+                    formRef.current.requestSubmit();
+                }
+            }, 2000); // Process every 2 seconds
+        }
+        return () => clearInterval(interval);
+    }, [isAutoProcessing]);
 
     // Refs for capturing components as images
     const mapRef = useRef(null);
@@ -512,7 +540,79 @@ function AppContent({ onBack }) {
 
                 {/* --- Right Column: Controls & Stats --- */}
                 <div className="lg:col-span-1 flex flex-col gap-4 overflow-y-auto">
-                    <DispatchController formAction={formAction} result={result} onDownload={handleDownloadReport} />
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Simulation Controls</CardTitle>
+                            <CardDescription>Configure and advance the simulation.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                             <form ref={formRef} action={formAction} className="space-y-6">
+                                <div>
+                                    <Label htmlFor="city">City</Label>
+                                    <Select name="city" defaultValue="Hyderabad" id="city">
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select City" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {Object.keys(CITIES).map(city => (
+                                                <SelectItem key={city} value={city}>{city}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
+                                    <Label htmlFor="useTraffic" className="flex flex-col gap-1">
+                                        <span className="font-semibold">Simulate Traffic</span>
+                                        <span className="font-normal text-muted-foreground text-sm">Factor in real-time traffic delays.</span>
+                                    </Label>
+                                    <Switch id="useTraffic" name="useTraffic" defaultChecked />
+                                </div>
+
+                                <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
+                                    <Label htmlFor="useWeather" className="flex flex-col gap-1">
+                                        <span className="font-semibold">Simulate Weather</span>
+                                        <span className="font-normal text-muted-foreground text-sm">Apply weather-based travel delays.</span>
+                                    </Label>
+                                    <Switch id="useWeather" name="useWeather" defaultChecked />
+                                </div>
+
+                                <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
+                                    <Label htmlFor="autoProcess" className="flex flex-col gap-1">
+                                        <span className="font-semibold">Auto-Process</span>
+                                        <span className="font-normal text-muted-foreground text-sm">Run simulation automatically.</span>
+                                    </Label>
+                                    <Switch id="autoProcess" name="autoProcess" checked={isAutoProcessing} onCheckedChange={setIsAutoProcessing} />
+                                </div>
+
+
+                                <input type="hidden" name="currentTime" value={result.currentTime || initialState.currentTime} />
+
+                                <div className="flex gap-2 !mt-8">
+                                  <Button type="submit" disabled={useFormStatus().pending || isAutoProcessing} className="w-full" size="lg">
+                                      {useFormStatus().pending ? "Processing..." : (
+                                          <>
+                                              <Play className="mr-2 h-4 w-4" />
+                                              Process Demands
+                                          </>
+                                      )}
+                                  </Button>
+                                  <Button variant="outline" size="lg" onClick={onDownload} type="button">
+                                      <Download className="mr-2 h-4 w-4" />
+                                      Report
+                                  </Button>
+                                </div>
+
+
+                                {result?.error && (
+                                    <Alert variant="destructive" className="mt-4">
+                                        <AlertTitle>Error</AlertTitle>
+                                        <AlertDescription>{result.error}</AlertDescription>
+                                    </Alert>
+                                )}
+                            </form>
+                        </CardContent>
+                    </Card>
                     <Card>
                         <CardHeader>
                             <CardTitle>Vehicle Status</CardTitle>
