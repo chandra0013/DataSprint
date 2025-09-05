@@ -1,3 +1,4 @@
+
 // @ts-nocheck
 "use client";
 
@@ -683,7 +684,7 @@ export default function Home() {
                             onClick={() => setAppState('selecting_mode')}
                             className="bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20"
                         >
-                            Get Started
+                            Login / Sign Up
                         </Button>
                     </div>
                 </div>
