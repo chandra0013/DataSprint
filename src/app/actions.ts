@@ -9,6 +9,7 @@ import { calculateDistance, getSimulatedTraffic, getSimulatedWeather } from '@/l
 import fs from 'fs';
 import path from 'path';
 import Papa from 'papaparse';
+import { fleetAssistant } from '@/ai/flows/fleet-assistant';
 
 const FormSchema = z.object({
   city: z.string(),
@@ -202,5 +203,21 @@ export async function runOptimization(
       ...prevState,
       error: `An unexpected error occurred: ${error.message}. Please check the backend service and try again.`,
     };
+  }
+}
+
+export async function getAIAssistantResponse(
+  fleetState: string,
+  userQuery?: string
+): Promise<{ response: string }> {
+  try {
+    const result = await fleetAssistant({
+      fleetState,
+      userQuery,
+    });
+    return result;
+  } catch (error) {
+    console.error('Error getting AI assistant response:', error);
+    return { response: 'Sorry, I encountered an error. Please try again.' };
   }
 }

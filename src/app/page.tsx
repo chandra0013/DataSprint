@@ -15,7 +15,10 @@ import {
     Zap,
     Play,
     Download,
-    TrafficCone
+    Send,
+    RefreshCw,
+    MessageSquare,
+    Lightbulb
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { Map, AdvancedMarker, APIProvider, Pin, useMap } from '@vis.gl/react-google-maps';
@@ -48,11 +51,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { runOptimization } from './actions';
+import { runOptimization, getAIAssistantResponse } from './actions';
 import { CITIES, type OptimizationResult, type Vehicle, type Demand, type Allocation } from '@/lib/data';
 import { useToast } from "@/hooks/use-toast";
 
@@ -205,85 +210,6 @@ function MapView({ result, showTraffic, ref }) {
   );
 }
 
-function DispatchController({ formAction, result, onDownload, isAutoProcessing, onAutoProcessChange }) {
-    const { pending } = useFormStatus();
-
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle>Simulation Controls</CardTitle>
-                 <CardDescription>Configure and advance the simulation.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <form action={formAction} className="space-y-6">
-                    <div>
-                        <Label htmlFor="city">City</Label>
-                        <Select name="city" defaultValue="Hyderabad" id="city">
-                            <SelectTrigger>
-                                <SelectValue placeholder="Select City" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {Object.keys(CITIES).map(city => (
-                                    <SelectItem key={city} value={city}>{city}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
-                        <Label htmlFor="useTraffic" className="flex flex-col gap-1">
-                            <span className="font-semibold">Simulate Traffic</span>
-                            <span className="font-normal text-muted-foreground text-sm">Factor in real-time traffic delays.</span>
-                        </Label>
-                        <Switch id="useTraffic" name="useTraffic" defaultChecked />
-                    </div>
-
-                    <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
-                        <Label htmlFor="useWeather" className="flex flex-col gap-1">
-                            <span className="font-semibold">Simulate Weather</span>
-                            <span className="font-normal text-muted-foreground text-sm">Apply weather-based travel delays.</span>
-                        </Label>
-                        <Switch id="useWeather" name="useWeather" defaultChecked />
-                    </div>
-
-                     <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
-                        <Label htmlFor="autoProcess" className="flex flex-col gap-1">
-                            <span className="font-semibold">Auto-Process</span>
-                            <span className="font-normal text-muted-foreground text-sm">Run simulation automatically.</span>
-                        </Label>
-                        <Switch id="autoProcess" name="autoProcess" checked={isAutoProcessing} onCheckedChange={onAutoProcessChange} />
-                    </div>
-
-                    <input type="hidden" name="currentTime" value={result.currentTime || initialState.currentTime} />
-
-                    <div className="flex gap-2 !mt-8">
-                      <Button type="submit" disabled={pending || isAutoProcessing} className="w-full" size="lg">
-                          {pending ? "Processing..." : (
-                              <>
-                                  <Play className="mr-2 h-4 w-4" />
-                                  Process Demands
-                              </>
-                          )}
-                      </Button>
-                      <Button variant="outline" size="lg" onClick={onDownload} >
-                          <Download className="mr-2 h-4 w-4" />
-                          Report
-                      </Button>
-                    </div>
-
-
-                    {result?.error && (
-                        <Alert variant="destructive" className="mt-4">
-                            <AlertTitle>Error</AlertTitle>
-                            <AlertDescription>{result.error}</AlertDescription>
-                        </Alert>
-                    )}
-                </form>
-            </CardContent>
-        </Card>
-    );
-}
-
 const COLORS = {
     idle: '#22c55e', // green-500
     busy: '#ef4444', // red-500
@@ -431,7 +357,6 @@ const AssignmentTable = React.forwardRef(({ result }, ref) => {
                 vehicleId: vehicle?.id || 'N/A',
                 demandId: demand?.id || 'N/A',
                 priority: demand?.priority || 'N/A',
-                // Add a small random factor to make it look more "human"
                 utilization: (utilization + Math.random() * 2 - 1).toFixed(1)
             }
         });
@@ -468,6 +393,108 @@ const AssignmentTable = React.forwardRef(({ result }, ref) => {
         </CardContent>
     )
 });
+
+
+const FleetAssistantPanel = ({ result }) => {
+    const [messages, setMessages] = useState([]);
+    const [input, setInput] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [tip, setTip] = useState('Click "Get Tip" for an optimization suggestion.');
+
+    const handleGetTip = async () => {
+        setLoading(true);
+        const fleetState = JSON.stringify({
+            vehicles: result.vehicles,
+            demands: result.demands,
+            stats: result.stats
+        });
+        const res = await getAIAssistantResponse(fleetState);
+        setTip(res.response);
+        setLoading(false);
+    };
+
+    const handleSendMessage = async (e) => {
+        e.preventDefault();
+        if (!input.trim()) return;
+
+        const userMessage = { role: 'user', content: input };
+        setMessages(prev => [...prev, userMessage]);
+        setInput('');
+        setLoading(true);
+
+        const fleetState = JSON.stringify({
+            vehicles: result.vehicles,
+            demands: result.demands,
+            stats: result.stats
+        });
+        const res = await getAIAssistantResponse(fleetState, input);
+        const aiMessage = { role: 'assistant', content: res.response };
+
+        setMessages(prev => [...prev, aiMessage]);
+        setLoading(false);
+    };
+
+    return (
+      <Sheet>
+        <SheetTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon"
+            className="fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-50 bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            <Bot />
+          </Button>
+        </SheetTrigger>
+        <SheetContent className="w-[400px] sm:w-[540px] flex flex-col">
+          <SheetHeader>
+            <SheetTitle>AI Fleet Assistant</SheetTitle>
+          </SheetHeader>
+          <div className="flex-grow flex flex-col gap-4 py-4">
+            <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium">
+                        <Lightbulb className="inline-block mr-2" />
+                        Quick Tip
+                    </CardTitle>
+                    <Button variant="ghost" size="icon" onClick={handleGetTip} disabled={loading}>
+                        <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                    </Button>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-sm text-muted-foreground">{tip}</p>
+                </CardContent>
+            </Card>
+
+            <div className="flex-grow rounded-lg border p-4 space-y-4 overflow-y-auto">
+              {messages.map((msg, index) => (
+                <div key={index} className={`flex items-start gap-2.5 ${msg.role === 'user' ? 'justify-end' : ''}`}>
+                  {msg.role === 'assistant' && <Bot className="h-6 w-6" />}
+                  <div className={`flex flex-col gap-1 max-w-[320px] p-4 border rounded-xl ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-tr-none' : 'bg-muted rounded-tl-none'}`}>
+                      <p className="text-sm font-normal">{msg.content}</p>
+                  </div>
+                </div>
+              ))}
+              {loading && <div className="text-center text-muted-foreground">AI is thinking...</div>}
+            </div>
+            
+            <form onSubmit={handleSendMessage} className="flex w-full items-center space-x-2">
+                <Input
+                    type="text"
+                    placeholder="Ask about optimization..."
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    disabled={loading}
+                />
+                <Button type="submit" size="icon" disabled={loading}>
+                    <Send className="h-4 w-4" />
+                </Button>
+            </form>
+          </div>
+        </SheetContent>
+      </Sheet>
+    );
+};
+
 
 const initialState: OptimizationResult = {
   vehicles: [],
@@ -581,8 +608,9 @@ function AppContent({ onBack }) {
             <Header onBack={onBack} />
             <main className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-4 p-4 pt-20">
                 {/* --- Left Column: Map --- */}
-                <div className="lg:col-span-2 rounded-lg overflow-hidden">
+                <div className="lg:col-span-2 rounded-lg overflow-hidden relative">
                    <MapView result={result} showTraffic={showTraffic} ref={mapRef} />
+                   <FleetAssistantPanel result={result} />
                 </div>
 
                 {/* --- Right Column: Controls & Stats --- */}
@@ -890,6 +918,3 @@ export default function Home() {
 
   return null;
 }
-
-    
-    
