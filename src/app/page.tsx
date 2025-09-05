@@ -14,7 +14,8 @@ import {
     Sparkles,
     Zap,
     Play,
-    Download
+    Download,
+    TrafficCone
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { Map, AdvancedMarker, APIProvider, Pin, useMap } from '@vis.gl/react-google-maps';
@@ -90,36 +91,78 @@ const ModeCard = ({ icon, title, description, onClick }) => (
 // #### MAP COMPONENTS      ####
 // ############################
 
-function RoutePolyline({ vehicle, demand }: { vehicle: Vehicle; demand: Demand }) {
+function Directions({ vehicle, demand }: { vehicle: Vehicle; demand: Demand }) {
     const map = useMap();
+    const [route, setRoute] = useState(null);
+    const directionsService = useRef(null);
+    const directionsRenderer = useRef(null);
 
     useEffect(() => {
-        if (!map || !vehicle || !demand) return;
+        if (!map) return;
+        if (!directionsService.current) {
+            directionsService.current = new window.google.maps.DirectionsService();
+        }
+        if (!directionsRenderer.current) {
+            directionsRenderer.current = new window.google.maps.DirectionsRenderer({
+                suppressMarkers: true, // We use our own markers
+                polylineOptions: {
+                    strokeColor: '#3b82f6',
+                    strokeOpacity: 0.8,
+                    strokeWeight: 5,
+                },
+            });
+        }
+        directionsRenderer.current.setMap(map);
 
-        const polyline = new window.google.maps.Polyline({
-            path: [vehicle.position, demand.pickup],
-            geodesic: true,
-            strokeColor: '#3b82f6',
-            strokeOpacity: 0.8,
-            strokeWeight: 4,
+        directionsService.current.route({
+            origin: vehicle.position,
+            destination: demand.pickup,
+            travelMode: window.google.maps.TravelMode.DRIVING
+        }, (result, status) => {
+            if (status === 'OK') {
+                directionsRenderer.current.setDirections(result);
+            } else {
+                console.error(`Directions request failed due to ${status}`);
+            }
         });
 
-        polyline.setMap(map);
-
         return () => {
-            polyline.setMap(null);
+            if (directionsRenderer.current) {
+                directionsRenderer.current.setMap(null);
+            }
         };
     }, [map, vehicle, demand]);
 
     return null;
 }
 
+const Traffic = () => {
+  const map = useMap();
+  const [trafficLayer, setTrafficLayer] = useState(null);
+
+  useEffect(() => {
+    if (!map) return;
+
+    const layer = new window.google.maps.TrafficLayer();
+    layer.setMap(map);
+    setTrafficLayer(layer);
+
+    return () => {
+      if (layer) {
+        layer.setMap(null);
+      }
+    };
+  }, [map]);
+
+  return null;
+};
+
 
 // ############################
 // #### MAIN APP COMPONENTS ####
 // ############################
 
-function MapView({ result, ref }) {
+function MapView({ result, showTraffic, ref }) {
   const { vehicles, demands, allocations, mapCenter } = result;
 
   return (
@@ -127,11 +170,13 @@ function MapView({ result, ref }) {
       <Map
           mapId={'fleet-map'}
           style={{ width: '100%', height: '100%' }}
-          defaultCenter={mapCenter}
+          center={mapCenter}
           defaultZoom={11}
           gestureHandling={'greedy'}
           disableDefaultUI={false}
       >
+          {showTraffic && <Traffic />}
+
           {vehicles.map((v) => (
               <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
                   <Pin background={v.status === 'idle' ? '#16a34a' : '#dc2626'} glyphColor={'white'} borderColor={'#4b5563'}>
@@ -153,7 +198,7 @@ function MapView({ result, ref }) {
               const vehicle = vehicles.find(v => v.id === alloc.vehicle_id);
               const demand = demands.find(d => d.id === alloc.demand_id);
               if (!vehicle || !demand) return null;
-              return <RoutePolyline key={alloc.id} vehicle={vehicle} demand={demand} />;
+              return <Directions key={alloc.id} vehicle={vehicle} demand={demand} />;
           })}
       </Map>
     </div>
@@ -446,6 +491,7 @@ function AppContent({ onBack }) {
     const { toast } = useToast();
     const [isAutoProcessing, setIsAutoProcessing] = useState(false);
     const formRef = useRef<HTMLFormElement>(null);
+    const [showTraffic, setShowTraffic] = useState(false);
 
 
     useEffect(() => {
@@ -536,7 +582,7 @@ function AppContent({ onBack }) {
             <main className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-4 p-4 pt-20">
                 {/* --- Left Column: Map --- */}
                 <div className="lg:col-span-2 rounded-lg overflow-hidden">
-                   <MapView result={result} ref={mapRef} />
+                   <MapView result={result} showTraffic={showTraffic} ref={mapRef} />
                 </div>
 
                 {/* --- Right Column: Controls & Stats --- */}
@@ -567,7 +613,7 @@ function AppContent({ onBack }) {
                                         <span className="font-semibold">Simulate Traffic</span>
                                         <span className="font-normal text-muted-foreground text-sm">Factor in real-time traffic delays.</span>
                                     </Label>
-                                    <Switch id="useTraffic" name="useTraffic" defaultChecked />
+                                    <Switch id="useTraffic" name="useTraffic" checked={showTraffic} onCheckedChange={setShowTraffic} />
                                 </div>
 
                                 <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
@@ -844,3 +890,6 @@ export default function Home() {
 
   return null;
 }
+
+    
+    
