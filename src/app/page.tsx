@@ -1,5 +1,4 @@
 
-
 // @ts-nocheck
 "use client";
 
@@ -24,6 +23,7 @@ import { Header } from "@/components/header";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -79,30 +79,28 @@ const ModeCard = ({ icon, title, description, onClick }) => (
 
 function RoutePolyline({ vehicle, demand }: { vehicle: Vehicle; demand: Demand }) {
     const map = useMap();
-    const [polyline, setPolyline] = useState(null);
 
     useEffect(() => {
         if (!map || !vehicle || !demand) return;
 
-        // Create the polyline
-        const newPolyline = new window.google.maps.Polyline({
+        const polyline = new window.google.maps.Polyline({
             path: [vehicle.position, demand.pickup],
-            strokeColor: '#00FF00', // Green for assigned route
+            geodesic: true,
+            strokeColor: '#FF0000', // Red for assigned route
             strokeOpacity: 0.8,
             strokeWeight: 4,
-            map: map,
         });
 
-        setPolyline(newPolyline);
+        polyline.setMap(map);
 
-        // Clean up the polyline when the component unmounts or data changes
         return () => {
-            newPolyline.setMap(null);
+            polyline.setMap(null);
         };
     }, [map, vehicle, demand]);
 
-    return null; // This component does not render anything itself
+    return null;
 }
+
 
 // ############################
 // #### MAIN APP COMPONENTS ####
@@ -112,7 +110,7 @@ function MapView({ result }) {
   const { vehicles, demands, allocations, mapCenter } = result;
 
   return (
-    <Card className="h-full w-full overflow-hidden">
+    <Card className="h-full w-full overflow-hidden shadow-lg">
         <Map
             mapId={'fleet-map'}
             style={{ width: '100%', height: '100%' }}
@@ -123,7 +121,7 @@ function MapView({ result }) {
         >
             {vehicles.map((v) => (
                 <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
-                    <Pin background={v.status === 'idle' ? 'green' : 'red'} glyphColor={'white'} borderColor={'grey'}>
+                    <Pin background={v.status === 'idle' ? '#16a34a' : '#dc2626'} glyphColor={'white'} borderColor={'#4b5563'}>
                         <Car />
                     </Pin>
                 </AdvancedMarker>
@@ -131,10 +129,10 @@ function MapView({ result }) {
             {demands.filter(d => d.status === 'pending').map((d) => (
                <React.Fragment key={d.id}>
                     <AdvancedMarker position={d.pickup} title={`Pickup ${d.id}`}>
-                        <Pin background={'blue'} glyphColor={'white'} borderColor={'grey'} />
+                        <Pin background={'#2563eb'} glyphColor={'white'} borderColor={'#4b5563'} />
                     </AdvancedMarker>
                      <AdvancedMarker position={d.drop} title={`Drop ${d.id}`}>
-                        <Pin background={'orange'} glyphColor={'white'} borderColor={'grey'} />
+                        <Pin background={'#d97706'} glyphColor={'white'} borderColor={'#4b5563'} />
                     </AdvancedMarker>
                </React.Fragment>
             ))}
@@ -153,9 +151,10 @@ function DispatchController({ formAction, result }) {
     const { pending } = useFormStatus();
 
     return (
-        <Card className="h-full">
+        <Card>
             <CardHeader>
                 <CardTitle>Simulation Controls</CardTitle>
+                 <CardDescription>Configure and advance the simulation.</CardDescription>
             </CardHeader>
             <CardContent>
                 <form action={formAction} className="space-y-6">
@@ -173,7 +172,7 @@ function DispatchController({ formAction, result }) {
                         </Select>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-lg border p-3">
+                    <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
                         <Label htmlFor="useTraffic" className="flex flex-col gap-1">
                             <span className="font-semibold">Simulate Traffic</span>
                             <span className="font-normal text-muted-foreground text-sm">Factor in real-time traffic delays.</span>
@@ -181,7 +180,7 @@ function DispatchController({ formAction, result }) {
                         <Switch id="useTraffic" name="useTraffic" defaultChecked />
                     </div>
 
-                    <div className="flex items-center justify-between rounded-lg border p-3">
+                    <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
                         <Label htmlFor="useWeather" className="flex flex-col gap-1">
                             <span className="font-semibold">Simulate Weather</span>
                             <span className="font-normal text-muted-foreground text-sm">Apply weather-based travel delays.</span>
@@ -216,7 +215,7 @@ function ResultsDisplay({ result }) {
 
     const utilization = useMemo(() => {
         if (!vehicles || vehicles.length === 0) return 0;
-        const busyVehicles = vehicles.filter(v => v.status !== 'idle').length;
+        const busyVehicles = vehicles.filter(v => v.status !== 'idle' && v.status !== 'maintenance').length;
         return (busyVehicles / vehicles.length) * 100;
     }, [vehicles]);
     
@@ -229,56 +228,64 @@ function ResultsDisplay({ result }) {
     }, [demands, result.currentTime]);
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full">
-            <Card>
-                 <CardHeader>
-                    <CardTitle>Live Statistics</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
+        <Card className="h-full flex flex-col">
+             <CardHeader>
+                <CardTitle>Live Statistics & Logs</CardTitle>
+                <CardDescription>Real-time performance metrics and simulation events.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 flex-grow">
+                <div className="space-y-4">
                     <div>
                         <Label>Vehicle Utilization</Label>
                         <div className="text-2xl font-bold">{utilization.toFixed(1)}%</div>
-                        <Progress value={utilization} className="mt-2" />
+                        <Progress value={utilization} className="mt-2 h-3" />
                     </div>
                      <div>
                         <Label>Assignment Rate</Label>
                         <div className="text-2xl font-bold">{assignmentRate.toFixed(1)}%</div>
-                        <Progress value={assignmentRate} className="mt-2" />
+                        <Progress value={assignmentRate} className="mt-2 h-3" />
                     </div>
-                </CardContent>
-            </Card>
+                </div>
 
-             <Card className="flex flex-col">
-                <CardHeader>
-                    <CardTitle>Simulation Log</CardTitle>
-                </CardHeader>
-                <CardContent className="flex-grow overflow-hidden">
-                     <div className="h-full overflow-y-auto p-2 text-sm font-mono bg-muted/50 rounded-md">
-                        {logs.length === 0 ? (
-                           <p className="text-muted-foreground">Simulation has not started yet.</p>
-                        ) : (
-                           logs.map((log, i) => (
-                            <p key={i} className={`whitespace-pre-wrap ${log.startsWith('✅') ? 'text-green-400' : log.startsWith('⚠️') ? 'text-yellow-400' : ''}`}>
-                                &gt; {log}
-                            </p>
-                           ))
-                        )}
-                    </div>
-                </CardContent>
-             </Card>
-        </div>
+                 <div className="h-48 overflow-y-auto p-2 text-sm font-mono bg-muted/50 rounded-md border">
+                    {logs.length === 0 ? (
+                       <p className="text-muted-foreground p-2">Simulation has not started yet.</p>
+                    ) : (
+                       logs.map((log, i) => (
+                        <p key={i} className={`whitespace-pre-wrap ${log.startsWith('✅') ? 'text-green-400' : log.startsWith('⚠️') ? 'text-yellow-400' : ''}`}>
+                            &gt; {log}
+                        </p>
+                       ))
+                    )}
+                </div>
+            </CardContent>
+         </Card>
     );
 }
+
+// TODO: Future components for extended stats
+const AllocationVisibility = ({ result }) => <Card><CardHeader><CardTitle>Allocation Visibility</CardTitle></CardHeader><CardContent><pre className="text-xs">{JSON.stringify(result.stats?.allocation, null, 2)}</pre></CardContent></Card>;
+const PriorityBreakdown = ({ result }) => <Card><CardHeader><CardTitle>Priority Breakdown</CardTitle></CardHeader><CardContent>Pie Chart Here</CardContent></Card>;
+const PerformanceMetrics = ({ result }) => <Card><CardHeader><CardTitle>Performance Metrics</CardTitle></CardHeader><CardContent>Gauge/Line Charts Here</CardContent></Card>;
+const FinancialPerformance = ({ result }) => <Card><CardHeader><CardTitle>Financial Performance</CardTitle></CardHeader><CardContent>Bar Chart Here</CardContent></Card>;
+const VehicleTable = ({ result }) => <Card><CardHeader><CardTitle>Vehicle Stats</CardTitle></CardHeader><CardContent>Table Here</CardContent></Card>;
 
 
 const initialState: OptimizationResult = {
   vehicles: [],
   demands: [],
   allocations: [],
-  logs: [],
+  logs: ["Simulation not started."],
   mapCenter: CITIES['Hyderabad'],
   error: undefined,
   currentTime: new Date('2025-01-09T09:00:00.000Z').toISOString(),
+  stats: {
+    utilization: 0,
+    assignmentRate: 0,
+    totalEarnings: 0,
+    avgWaitTime: 0,
+    allocation: {},
+  }
 };
 
 
@@ -298,14 +305,20 @@ function AppContent({ onBack }) {
 
 
     return (
-        <div className="flex flex-col h-screen bg-background text-foreground">
+        <div className="flex flex-col h-screen bg-muted/20 text-foreground">
             <Header onBack={onBack} />
-            <main className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6 p-4 pt-20">
-                <div className="lg:col-span-1">
-                    <DispatchController formAction={formAction} result={result}/>
+            <main className="flex-1 grid grid-cols-1 lg:grid-cols-4 gap-4 p-4 pt-20">
+                {/* --- Left Column: Controls --- */}
+                <div className="lg:col-span-1 flex flex-col gap-4">
+                   <DispatchController formAction={formAction} result={result}/>
+                   {/* Future placeholders for more stats */}
+                   {/* <AllocationVisibility result={result} /> */}
+                   {/* <PriorityBreakdown result={result} /> */}
                 </div>
-                <div className="lg:col-span-2 grid grid-rows-3 gap-6">
-                    <div className="row-span-2">
+
+                {/* --- Right Column: Map & Stats --- */}
+                <div className="lg:col-span-3 grid grid-rows-3 gap-4">
+                    <div className="row-span-2 min-h-[400px]">
                       <MapView result={result} />
                     </div>
                     <div className="row-span-1">
@@ -502,5 +515,3 @@ export default function Home() {
 
   return null;
 }
-
-    

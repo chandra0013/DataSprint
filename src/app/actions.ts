@@ -56,6 +56,35 @@ function loadInitialData(): { vehicles: Vehicle[], demands: Demand[] } | null {
     }
 }
 
+function calculateStats(prevState: OptimizationResult, newVehicles: Vehicle[], newDemands: Demand[], newAllocations: Allocation[]) {
+    const { currentTime } = prevState;
+
+    const busyVehicles = newVehicles.filter(v => v.status !== 'idle' && v.status !== 'maintenance').length;
+    const utilization = newVehicles.length > 0 ? (busyVehicles / newVehicles.length) * 100 : 0;
+
+    const assignedDemandsCount = newDemands.filter(d => d.status === 'assigned').length;
+    const totalPastDemands = newDemands.filter(d => new Date(d.requestTime) <= new Date(currentTime)).length;
+    const assignmentRate = totalPastDemands > 0 ? (assignedDemandsCount / totalPastDemands) * 100 : 0;
+
+    const totalEarnings = newVehicles.reduce((sum, v) => sum + (v.earnings || 0), 0);
+
+    const availableVehicles = newVehicles.filter(v => v.status === 'idle').length;
+    const pendingDemands = newDemands.filter(d => d.status === 'pending').length;
+
+    return {
+        utilization,
+        assignmentRate,
+        totalEarnings,
+        avgWaitTime: 0, // Placeholder
+        allocation: {
+            active: newAllocations.length,
+            pendingDemands: pendingDemands,
+            assignedVehicles: busyVehicles,
+            availableVehicles: availableVehicles,
+        }
+    };
+}
+
 
 export async function runOptimization(
   prevState: OptimizationResult,
@@ -89,8 +118,6 @@ export async function runOptimization(
         logs = ["Simulation initialized. Loaded vehicle and demand data."];
     }
      
-    // --- Start of Ported Python Logic ---
-
     const current_time_obj = new Date(currentTime);
     const newLogs = [...logs];
 
@@ -108,7 +135,6 @@ export async function runOptimization(
     }
     
     for (const demand of activeDemands) {
-      // 3. Optimize Allocation (Find best vehicle)
       let bestVehicle = null;
       let bestScore = -Infinity;
 
@@ -129,8 +155,6 @@ export async function runOptimization(
           weatherMultiplier = getSimulatedWeather(demand.pickup).delayFactor;
         }
         
-        // Score is inverted because we want lower travel time (lower is better)
-        // We add priority bonus. Higher priority demands are more attractive.
         const score = (1 / (distance * trafficMultiplier * weatherMultiplier)) + (demand.priority * 0.1);
 
         if (score > bestScore) {
@@ -140,12 +164,12 @@ export async function runOptimization(
       }
 
       if (bestVehicle) {
-        // 4. Assign Vehicle
         const vehicleIndex = vehicles.findIndex(v => v.id === bestVehicle.id);
         const demandIndex = demands.findIndex(d => d.id === demand.id);
 
         vehicles[vehicleIndex].status = 'assigned';
         vehicles[vehicleIndex].assigned_demand = demand.id;
+        vehicles[vehicleIndex].earnings += 50.0;
         
         demands[demandIndex].status = 'assigned';
         demands[demandIndex].assigned_vehicle = bestVehicle.id;
@@ -169,7 +193,7 @@ export async function runOptimization(
       }
     }
     
-    // --- End of Ported Python Logic ---
+    const newStats = calculateStats({ ...prevState, currentTime: current_time_obj.toISOString() }, vehicles, demands, allocations);
 
     return {
       ...prevState,
@@ -179,6 +203,7 @@ export async function runOptimization(
       logs: newLogs.slice(-10),
       currentTime: current_time_obj.toISOString(),
       mapCenter: CITIES[city] || { lat: 17.385044, lng: 78.486671 },
+      stats: newStats,
       error: undefined,
     };
 
