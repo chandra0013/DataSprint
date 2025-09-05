@@ -1,4 +1,5 @@
 
+
 // @ts-nocheck
 "use client";
 
@@ -16,7 +17,7 @@ import {
     Play
 } from "lucide-react";
 import { motion } from "framer-motion";
-import { Map, AdvancedMarker, APIProvider, Pin } from '@vis.gl/react-google-maps';
+import { Map, AdvancedMarker, APIProvider, Pin, useMap } from '@vis.gl/react-google-maps';
 
 import { Button } from "@/components/ui/button";
 import { Header } from "@/components/header";
@@ -38,7 +39,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { runOptimization } from './actions';
-import { CITIES, type OptimizationResult } from '@/lib/data';
+import { CITIES, type OptimizationResult, type Vehicle, type Demand } from '@/lib/data';
 import { useToast } from "@/hooks/use-toast";
 
 
@@ -73,6 +74,37 @@ const ModeCard = ({ icon, title, description, onClick }) => (
 );
 
 // ############################
+// #### MAP COMPONENTS      ####
+// ############################
+
+function RoutePolyline({ vehicle, demand }: { vehicle: Vehicle; demand: Demand }) {
+    const map = useMap();
+    const [polyline, setPolyline] = useState(null);
+
+    useEffect(() => {
+        if (!map || !vehicle || !demand) return;
+
+        // Create the polyline
+        const newPolyline = new window.google.maps.Polyline({
+            path: [vehicle.position, demand.pickup],
+            strokeColor: '#00FF00', // Green for assigned route
+            strokeOpacity: 0.8,
+            strokeWeight: 4,
+            map: map,
+        });
+
+        setPolyline(newPolyline);
+
+        // Clean up the polyline when the component unmounts or data changes
+        return () => {
+            newPolyline.setMap(null);
+        };
+    }, [map, vehicle, demand]);
+
+    return null; // This component does not render anything itself
+}
+
+// ############################
 // #### MAIN APP COMPONENTS ####
 // ############################
 
@@ -80,7 +112,7 @@ function MapView({ result }) {
   const { vehicles, demands, allocations, mapCenter } = result;
 
   return (
-    <Card className="h-[600px] w-full overflow-hidden">
+    <Card className="h-full w-full overflow-hidden">
         <Map
             mapId={'fleet-map'}
             style={{ width: '100%', height: '100%' }}
@@ -106,11 +138,16 @@ function MapView({ result }) {
                     </AdvancedMarker>
                </React.Fragment>
             ))}
+             {allocations.map((alloc) => {
+                const vehicle = vehicles.find(v => v.id === alloc.vehicle_id);
+                const demand = demands.find(d => d.id === alloc.demand_id);
+                if (!vehicle || !demand) return null;
+                return <RoutePolyline key={alloc.id} vehicle={vehicle} demand={demand} />;
+            })}
         </Map>
     </Card>
   );
 }
-
 
 function DispatchController({ formAction, result }) {
     const { pending } = useFormStatus();
