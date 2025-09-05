@@ -1,8 +1,9 @@
+
 // @ts-nocheck
 "use client";
 
-import React, { useState, useEffect, useMemo, useActionState } from "react";
-import { useFormStatus } from "react-dom";
+import React, { useState, useEffect, useMemo } from "react";
+import { useFormState, useFormStatus } from "react-dom";
 import Image from "next/image";
 import {
     Bot,
@@ -15,6 +16,7 @@ import {
     Play
 } from "lucide-react";
 import { motion } from "framer-motion";
+import { Map, AdvancedMarker, APIProvider, Pin } from '@vis.gl/react-google-maps';
 
 import { Button } from "@/components/ui/button";
 import { Header } from "@/components/header";
@@ -73,6 +75,42 @@ const ModeCard = ({ icon, title, description, onClick }) => (
 // ############################
 // #### MAIN APP COMPONENTS ####
 // ############################
+
+function MapView({ result }) {
+  const { vehicles, demands, allocations, mapCenter } = result;
+
+  return (
+    <Card className="h-[600px] w-full overflow-hidden">
+        <Map
+            mapId={'fleet-map'}
+            style={{ width: '100%', height: '100%' }}
+            defaultCenter={mapCenter}
+            defaultZoom={11}
+            gestureHandling={'greedy'}
+            disableDefaultUI={false}
+        >
+            {vehicles.map((v) => (
+                <AdvancedMarker key={v.id} position={v.position} title={`Vehicle ${v.id}`}>
+                    <Pin background={v.status === 'idle' ? 'green' : 'red'} glyphColor={'white'} borderColor={'grey'}>
+                        <Car />
+                    </Pin>
+                </AdvancedMarker>
+            ))}
+            {demands.filter(d => d.status === 'pending').map((d) => (
+               <React.Fragment key={d.id}>
+                    <AdvancedMarker position={d.pickup} title={`Pickup ${d.id}`}>
+                        <Pin background={'blue'} glyphColor={'white'} borderColor={'grey'} />
+                    </AdvancedMarker>
+                     <AdvancedMarker position={d.drop} title={`Drop ${d.id}`}>
+                        <Pin background={'orange'} glyphColor={'white'} borderColor={'grey'} />
+                    </AdvancedMarker>
+               </React.Fragment>
+            ))}
+        </Map>
+    </Card>
+  );
+}
+
 
 function DispatchController({ formAction, result }) {
     const { pending } = useFormStatus();
@@ -208,7 +246,7 @@ const initialState: OptimizationResult = {
 
 
 function AppContent({ onBack }) {
-    const [result, formAction] = useActionState(runOptimization, initialState);
+    const [result, formAction] = useFormState(runOptimization, initialState);
     const { toast } = useToast();
 
      useEffect(() => {
@@ -225,12 +263,17 @@ function AppContent({ onBack }) {
     return (
         <div className="flex flex-col h-screen bg-background text-foreground">
             <Header onBack={onBack} />
-            <main className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 p-4 pt-20">
-                <div className="md:col-span-1">
+            <main className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6 p-4 pt-20">
+                <div className="lg:col-span-1">
                     <DispatchController formAction={formAction} result={result}/>
                 </div>
-                <div className="md:col-span-2">
-                    <ResultsDisplay result={result} />
+                <div className="lg:col-span-2 grid grid-rows-3 gap-6">
+                    <div className="row-span-2">
+                      <MapView result={result} />
+                    </div>
+                    <div className="row-span-1">
+                      <ResultsDisplay result={result} />
+                    </div>
                 </div>
             </main>
         </div>
