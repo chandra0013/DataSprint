@@ -1,4 +1,5 @@
 
+
 // @ts-nocheck
 "use client";
 
@@ -334,7 +335,7 @@ const FinancialPerformanceBarChart = React.forwardRef(({ result }, ref) => {
         <div ref={ref}>
           <ResponsiveContainer width="100%" height={200}>
               <BarChart data={data} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
-                  <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} interval={0} />
                   <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
                   <Tooltip wrapperClassName="!bg-background !border-border" cursor={{ fill: 'rgba(128, 128, 128, 0.1)' }}/>
                   <Bar dataKey="earnings" fill={COLORS.priority[1]} radius={[4, 4, 0, 0]} />
@@ -918,3 +919,4 @@ export default function Home() {
 
   return null;
 }
+
